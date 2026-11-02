@@ -209,7 +209,20 @@ module KernelWork
 
             # Build kernel if requested or if kernel image is absent
             kernel_img = @linux.kernel_image_path(b_opts.arch)
+            build = false
             if !File.exist?(kernel_img)
+                build = true
+            else
+                # Check for unaame string and make sure we point to the right SHA
+                uname_str=run("strings #{kernel_img} | grep -- -devel | head -n1")
+                sha=uname_str.gsub(/.*#[0-9]+-([0-9a-f]{12}) SMP.*/, '\1')
+                head = Commit.new("HEAD")
+                if sha != head.f_sha[0..11]
+                    log(:INFO, "Built kernel is out of date")
+                    build = true
+                end
+            end
+            if build
                 log(:INFO, "Building kernel for deployment...")
                 if !dry_run
                     build(b_opts)
