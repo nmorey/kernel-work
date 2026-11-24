@@ -206,6 +206,14 @@ module KernelWork
             File.join(@path, b_dir, candidates.first)
         end
 
+        # Get relative path to built Module.symvers
+        # @param arch [Symbol, String] Target architecture
+        # @return [String] Path to Module.symvers file
+        def symvers_path(arch = :x86_64)
+            _arch_name, _arch_info, b_dir = arch_to_bdir(arch)
+            "#{b_dir}/Module.symvers"
+        end
+
         # Check if the compiled kernel image exists and matches current git HEAD commit
         # @param arch [Symbol, String] Target architecture
         # @return [Boolean] True if kernel image exists and its version matches HEAD
@@ -324,38 +332,60 @@ module KernelWork
             merged_dirs.compact
         end
 
+        # Run oldconfig for the target architecture using kernel-source configuration
+        # @param build_opts [LinuxBuildOpts, nil] Build options object
+        # @param kernel_source [KernelSource, nil] KernelSource model collaborator
+        # @param force [Boolean] Force regeneration of config
+        # @return [Integer] Exit code
+        def oldconfig(build_opts = nil, kernel_source: nil, force: true)
+            b = build_opts || LinuxBuildOpts.new
+            ks = kernel_source || KernelSource.new
+            arch_name, _arch_info, _b_dir = arch_to_bdir(b.arch)
+            config_file = ks.config_file(arch_name)
+            run_oldconfig(b, config_file, force: force)
+            0
+        end
+
+        # Build the kernel or a subset using configuration from the kernel source repository
+        # @param build_opts [LinuxBuildOpts, nil] Build options object
+        # @param subset [Array<String>, String, nil] Subtree path or array of paths to build
+        # @param kernel_source [KernelSource, nil] KernelSource model collaborator
+        # @param force_oldconfig [Boolean] Force regeneration of oldconfig
+        # @return [Integer] Exit code
+        def build(build_opts = nil, subset: nil, kernel_source: nil, force_oldconfig: false)
+            b = build_opts || LinuxBuildOpts.new
+            targets = []
+            if subset && !subset.empty?
+                targets = subset.is_a?(Array) ? subset : [subset]
+            elsif b.build_subset && !b.build_subset.empty?
+                targets = b.build_subset.is_a?(Array) ? b.build_subset : [b.build_subset]
+            end
+
+            build_target = ""
+            unless targets.empty?
+                if !b.old_kernel && kernel_base < KV.new(5, 3)
+                    b.old_kernel = true
+                end
+                formatted_sub = targets.map { |s| s.gsub(/\/+$/, '') + '/' }
+                build_target = formatted_sub.join(" ")
+            end
+
+            oldconfig(b, kernel_source: kernel_source, force: force_oldconfig)
+            run_build(b, build_target)
+            0
+        end
+
         # Build the kernel at a specific commit, only building the relevant subset of files changed by that commit.
         # @param commit [Commit, String] Commit object or SHA representing the commit to build
         # @param build_opts [LinuxBuildOpts] Build options instance
+        # @param kernel_source [KernelSource, nil] KernelSource model collaborator
         # @return [Integer] Exit code
-        def build_commit(commit, build_opts = LinuxBuildOpts.new)
+        def build_commit(commit, build_opts = LinuxBuildOpts.new, kernel_source: nil)
             b_opts = build_opts || LinuxBuildOpts.new
 
             subset = find_build_subset(commit)
             log(:INFO, "building subtree '#{subset}'...")
-            sub_targets = []
-            if subset.is_a?(Array) && !subset.empty?
-                sub_targets = subset
-            elsif subset.is_a?(String) && !subset.empty?
-                sub_targets = [subset]
-            end
-
-            build_target = ""
-            if !sub_targets.empty?
-                use_old = b_opts.old_kernel
-                if !use_old && kernel_base < KV.new(5, 3)
-                    use_old = true
-                end
-                formatted_sub = sub_targets.map { |s| s.gsub(/\/+$/, '') + '/' }
-                build_target = formatted_sub.join(" ")
-            end
-
-            # Auto run oldconfig if necessary
-            arch_name, _arch_info, _b_dir = arch_to_bdir(b_opts.arch)
-            config_file = "#{KernelWork.config.kernel_source_dir}/config/#{arch_name}/default"
-            run_oldconfig(b_opts, config_file, force: false)
-
-            run_build(b_opts, build_target)
+            build(b_opts, subset: subset, kernel_source: kernel_source, force_oldconfig: false)
         end
 
         # Generate filtered list of commits between ahead and trailing references
@@ -508,14 +538,16 @@ module KernelWork
         end
 
         # Run kABI compatibility verification
-        # @param symvers_path [String] Path to built Module.symvers
         # @param arch [Symbol] Target architecture
+        # @param symvers_path [String, nil] Path to built Module.symvers (defaults to arch symvers)
+        # @param kernel_source [KernelSource, nil] KernelSource model collaborator
         # @param kabi_dir [String, nil] Path to kabi directory
         # @return [void]
-        def kabi_check(symvers_path:, arch: :x86_64, kabi_dir: nil)
+        def kabi_check(arch: :x86_64, symvers_path: nil, kernel_source: nil, kabi_dir: nil)
             arch_name, _arch_info, _b_dir = arch_to_bdir(arch)
-            k_dir = kabi_dir || KernelWork.config.kernel_source_dir
-            runSystem("#{k_dir}/rpm/kabi.pl --rules #{k_dir}/kabi/severities #{k_dir}/kabi/#{arch_name}/symvers-default #{symvers_path}")
+            k_dir = kabi_dir || (kernel_source ? kernel_source.path : KernelWork.config.kernel_source_dir)
+            symvers = symvers_path || self.symvers_path(arch)
+            runSystem("#{k_dir}/rpm/kabi.pl --rules #{k_dir}/kabi/severities #{k_dir}/kabi/#{arch_name}/symvers-default #{symvers}")
         end
 
     end

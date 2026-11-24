@@ -152,42 +152,6 @@ module KernelWork
             end
         end
 
-        # Build the kernel or a subset using configuration from the kernel source repository
-        # @param build_opts [LinuxBuildOpts] Build options object
-        # @return [Integer] Exit code
-        def build(build_opts = LinuxBuildOpts.new)
-            b = build_opts || LinuxBuildOpts.new
-
-            build_target = ""
-            if b.build_subset && !b.build_subset.empty?
-                sub = b.build_subset.is_a?(Array) ? b.build_subset : [b.build_subset]
-                if !b.old_kernel && @linux.kernel_base < KV.new(5, 3)
-                    b.old_kernel = true
-                end
-                sub = sub.map { |s| s.gsub(/\/+$/, '') + '/' }
-                build_target = sub.join(" ")
-            end
-
-            arch_name, _arch, _b_dir = @linux.arch_to_bdir(b.arch)
-            config_file = @kernel_source.config_file(arch_name)
-            @linux.run_oldconfig(b, config_file, force: false)
-            @linux.run_build(b, build_target)
-            0
-        end
-
-        # Run oldconfig for the target architecture using kernel-source configuration
-        # @param build_opts [LinuxBuildOpts] Build options object
-        # @param force [Boolean] Force regeneration of config
-        # @return [Integer] Exit code
-        def oldconfig(build_opts = LinuxBuildOpts.new, force: true)
-            b = build_opts || LinuxBuildOpts.new
-
-            arch_name, _arch, _b_dir = @linux.arch_to_bdir(b.arch)
-            config_file = @kernel_source.config_file(arch_name)
-            @linux.run_oldconfig(b, config_file, force: force)
-            0
-        end
-
         # Process a single commit through the backport workflow
         # @param commit [Commit] The commit to backport
         # @param skip_broken [Boolean] Automatically skip patches that fail to apply

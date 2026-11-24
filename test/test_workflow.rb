@@ -149,10 +149,10 @@ TestHelper.with_test_repos do |env|
     build_called = true
   end
 
-  wf.oldconfig(bo)
+  linux.oldconfig(bo, kernel_source: ks)
   raise "oldconfig not called" unless oldconfig_called
 
-  wf.build(bo)
+  linux.build(bo, kernel_source: ks)
   raise "build not called" unless build_called
 
   puts "Test Case 4 (Workflow with BuildOpts) Passed"

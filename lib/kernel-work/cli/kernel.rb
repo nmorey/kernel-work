@@ -329,14 +329,16 @@ module KernelWork
             # @param opts [Hash] Options hash
             # @return [void]
             def oldconfig(opts)
-                workflow.oldconfig(BuildOpts.from_opts(opts))
+                build_opts = BuildOpts.from_opts(opts)
+                linux.oldconfig(build_opts, kernel_source: kernel_source)
             end
 
             # Build action
             # @param opts [Hash] Options hash
             # @return [void]
             def build(opts)
-                workflow.build(BuildOpts.from_opts(opts))
+                build_opts = BuildOpts.from_opts(opts)
+                linux.build(build_opts, kernel_source: kernel_source)
             end
 
             # Deploy action: deploy, install, and reboot to built kernel on target server or VM
@@ -378,11 +380,9 @@ module KernelWork
             # @return [void]
             def kabi_check(opts)
                 linux.branch
-                _arch_name, _arch, b_dir = linux.arch_to_bdir(opts[:arch])
                 linux.kabi_check(
-                    symvers_path: "#{b_dir}/Module.symvers",
                     arch: opts[:arch],
-                    kabi_dir: kernel_source.path
+                    kernel_source: kernel_source
                 )
             end
 
