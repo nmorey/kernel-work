@@ -393,7 +393,7 @@ module KernelWork
                 t_branch = opts[:base_ref] || linux.local_branch
                 filter = CommitFilter.from_opts(opts)
 
-                in_head = linux.gen_filtered_list(head, t_branch, filter)
+                in_head = filter.filter_commits(head, t_branch, linux)
                 workflow.filter_in_house(in_head,
                                          include_shas: opts[:backport_include],
                                          exclude_shas: opts[:backport_exclude])

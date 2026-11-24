@@ -43,44 +43,30 @@ module KernelWork
                 opts[:filter] ||= new
                 filter = opts[:filter]
 
-                opts[:filter_name] = nil
-                opts[:filter_paths] = []
-                opts[:filter_exclude_paths] = []
-                opts[:filter_fixes] = false
-                opts[:filter_grep] = nil
-                opts[:filter_author] = nil
-                opts[:filter_skip_treewide] = false
-
                 opts_parser.on("--filter <name>", String, "Filter name in configuration.") do |val|
                     opts[:filter_name] = val
                 end
                 opts_parser.on("-p", "--path <path>", String,
                               "Path to subtree to monitor for non-backported patches.") do |val|
-                    opts[:filter_paths] << val
                     filter.paths << val
                 end
                 opts_parser.on("-e", "--exclude-path <path>", String,
                               "Path to exclude from the monitor.") do |val|
-                    opts[:filter_exclude_paths] << val
                     filter.exclude_paths << val
                 end
                 opts_parser.on("-F", "--fixes",
                               "Only look at commits containing 'Fixes:' tag.") do |_val|
-                    opts[:filter_fixes] = true
                     filter.fixes = true
                 end
                 opts_parser.on("-g", "--grep <pattern>", String,
                               "Filter commits with a specific keyword/pattern in commit message.") do |val|
-                    opts[:filter_grep] = val
                     filter.grep = val
                 end
                 opts_parser.on("--author <author>", String,
                               "Filter commits with a specific author.") do |val|
-                    opts[:filter_author] = val
                     filter.author = val
                 end
                 opts_parser.on("-T", "--skip-treewide", "Automatically skip tree wide patches.") do |_val|
-                    opts[:filter_skip_treewide] = true
                     filter.skip_treewide = true
                 end
             end
@@ -94,7 +80,7 @@ module KernelWork
                 return opts[:filter_obj] if opts.is_a?(Hash) && opts[:filter_obj] != nil
                 base = new
 
-                if opts[:filter_name]
+                if opts.is_a?(Hash) && opts[:filter_name]
                     name = opts[:filter_name]
                     saved_filters = KernelWork.config.settings[:filters] || {}
                     saved = saved_filters[name.to_sym]
@@ -105,23 +91,12 @@ module KernelWork
                     end
                 end
 
-                f = opts[:filter]
-                cli_paths = opts[:filter_paths] || (f.respond_to?(:paths) ? f.paths : (f.is_a?(Hash) && f[:paths])) || []
-                cli_exclude = opts[:filter_exclude_paths] || (f.respond_to?(:exclude_paths) ? f.exclude_paths : (f.is_a?(Hash) && f[:exclude_paths])) || []
-                cli_fixes = opts[:filter_fixes] || (f.respond_to?(:fixes) ? f.fixes : (f.is_a?(Hash) && f[:fixes])) || false
-                cli_grep = opts[:filter_grep] || (f.respond_to?(:grep) ? f.grep : (f.is_a?(Hash) && f[:grep]))
-                cli_author = opts[:filter_author] || (f.respond_to?(:author) ? f.author : (f.is_a?(Hash) && f[:author]))
-                cli_skip_treewide = opts[:filter_skip_treewide] || (f.respond_to?(:skip_treewide) ? f.skip_treewide : (f.is_a?(Hash) && f[:skip_treewide])) || false
+                cli_filter = opts.is_a?(Hash) ? opts[:filter] : opts
+                merged = base.overlay(cli_filter)
+                result = new(merged)
 
-                base.paths = (base.paths + cli_paths).uniq
-                base.exclude_paths = (base.exclude_paths + cli_exclude).uniq
-                base.fixes = true if cli_fixes
-                base.grep = cli_grep if cli_grep
-                base.author = cli_author if cli_author
-                base.skip_treewide = true if cli_skip_treewide
-
-                opts[:filter_obj] = base if opts.is_a?(Hash)
-                base
+                opts[:filter_obj] = result if opts.is_a?(Hash)
+                result
             end
         end
     end

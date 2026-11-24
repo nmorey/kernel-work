@@ -48,6 +48,13 @@ _Avoid_: CveService, CveManager, BugzillaSyncer
 The domain module that discovers and resolves multi-patch series by scraping public-inbox archives (lore.kernel.org / patch.msgid.link) and matching sibling patches in Git history.
 _Avoid_: Series scraper, lore fetcher, patch series finder
 
+### Commit Filtering
+
+**CommitFilter**:
+The query specification module that defines, formats, and executes git commit filtering criteria across git revisions, subtrees, and message patterns.
+_Avoid_: Commit matcher, rev-list filter, search params
+
+
 
 
 

@@ -113,5 +113,90 @@ module KernelWork
                 skip_treewide: other_filter.skip_treewide || @skip_treewide
             )
         end
+
+        # Generate formatted git pathspecs including exclude prefixes
+        # @return [Array<String>] List of pathspecs
+        def pathspecs
+            args = []
+            args.concat(@paths) unless @paths.empty?
+            @exclude_paths.each do |p|
+                if p.start_with?(":(exclude)")
+                    args << "'#{p}'"
+                else
+                    args << "':(exclude)#{p}'"
+                end
+            end
+            args
+        end
+
+        # Generate the complete git command pipeline string for rev-list and git log
+        # @param ahead [String] Ahead reference
+        # @param trailing [String] Trailing reference
+        # @return [String] Full git command string
+        def git_command(ahead, trailing)
+            rev_list_opts = ["rev-list", "--no-merges"]
+            log_opts = ["|", "git", "log", "--stdin", "--no-walk", "--format=oneline"]
+            log_opts << "--grep='Fixes:'" if @fixes
+            log_opts << "--grep='#{@grep}'" if @grep
+            log_opts << "--author='#{@author}'" if @author
+
+            rev_list_opts << "#{ahead} ^#{trailing}"
+
+            ps = pathspecs
+            unless ps.empty?
+                rev_list_opts << "--"
+                rev_list_opts << ps.join(" ")
+            end
+
+            (rev_list_opts + log_opts).join(" ")
+        end
+
+        # Apply in-memory post-filters to raw git log lines
+        # @param patches [Array<String>] Raw oneline git log entries
+        # @return [Array<String>] Filtered list of git log entries
+        def post_filter(patches)
+            entries = patches.dup
+            if @skip_treewide
+                entries.delete_if { |x| x =~ /(tree|kernel)-?wide/ }
+            end
+            entries
+        end
+
+        # Execute the commit filter against git repository through a runner
+        # @param ahead [String] Ahead reference
+        # @param trailing [String] Trailing reference
+        # @param runner [Object] Git execution runner responding to runGit and log
+        # @yieldparam commit [Commit] Each filtered Commit object
+        # @yieldparam idx [Integer] Current 0-based index
+        # @yieldparam total [Integer] Total number of matching commits
+        # @return [Array<Commit>] List of filtered commits
+        # @raise [ArgumentError] If runner is not provided
+        def filter_commits(ahead, trailing, runner, &block)
+            raise ArgumentError, "runner must be provided to filter_commits" if runner.nil?
+
+            cmd = git_command(ahead, trailing)
+            raw_output = runner.runGit(cmd)
+            patches = post_filter(raw_output.split("\n"))
+
+            n_patches = patches.length
+            idx = 0
+            repo_path = runner.respond_to?(:path) ? runner.path : nil
+
+            list = patches.map do |x|
+                if runner.respond_to?(:log) && (idx % 10) == 0
+                    runner.log(:PROGRESS, "Checking patches in #{ahead} ^#{trailing} (#{idx}/#{n_patches})")
+                end
+                x =~ /^([0-9a-f]*) (.*)$/
+                commit = Commit.new($1, subject: $2, safe_sha: true, path: repo_path)
+                yield(commit, idx, n_patches) if block_given?
+                idx += 1
+                commit
+            end
+
+            if runner.respond_to?(:log)
+                runner.log(:INFO, "Checking patches in #{ahead} ^#{trailing} (#{n_patches}/#{n_patches})")
+            end
+            list
+        end
     end
 end

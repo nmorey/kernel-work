@@ -392,55 +392,12 @@ module KernelWork
         # @param ahead [String] Ahead reference
         # @param trailing [String] Trailing reference
         # @param filter [CommitFilter] Commit filter instance
+        # @yieldparam commit [Commit] Yields each matching commit if block given
         # @return [Array<Commit>] List of filtered commits
-        def gen_filtered_list(ahead, trailing, filter)
+        def gen_filtered_list(ahead, trailing, filter, &block)
             raise ArgumentError, "filter must be a KernelWork::CommitFilter" unless filter.is_a?(KernelWork::CommitFilter)
 
-            rev_list_opts = ["rev-list", "--no-merges"]
-            log_opts = ["|", "git", "log", "--stdin", "--no-walk", "--format=oneline"]
-            if filter.fixes
-                log_opts << "--grep='Fixes:'"
-            end
-            if filter.grep
-                log_opts << "--grep='#{filter.grep}'"
-            end
-            if filter.author
-                log_opts << "--author='#{filter.author}'"
-            end
-            rev_list_opts << "#{ahead} ^#{trailing}"
-            paths_arg = []
-            if !filter.paths.empty?
-                paths_arg += filter.paths
-            end
-            if !filter.exclude_paths.empty?
-                filter.exclude_paths.each do |p|
-                    if p.start_with?(":(exclude)")
-                        paths_arg << "'#{p}'"
-                    else
-                        paths_arg << "':(exclude)#{p}'"
-                    end
-                end
-            end
-
-            if !paths_arg.empty?
-                rev_list_opts << "--"
-                rev_list_opts << paths_arg.join(" ")
-            end
-
-            patches = runGit((rev_list_opts + log_opts).join(" ")).split("\n")
-            if filter.skip_treewide
-                patches.delete_if { |x| x =~ /(tree|kernel)-?wide/ }
-            end
-            n_patches = patches.length
-            idx = 0
-            list = patches.map do |x|
-                log(:PROGRESS, "Checking patches in #{ahead} ^#{trailing} (#{idx}/#{n_patches})") if (idx % 10) == 0
-                idx += 1
-                x =~ /^([0-9a-f]*) (.*)$/
-                Commit.new($1, subject: $2, safe_sha: true)
-            end
-            log(:INFO, "Checking patches in #{ahead} ^#{trailing} (#{n_patches}/#{n_patches})")
-            list
+            filter.filter_commits(ahead, trailing, self, &block)
         end
 
         # Cherry-pick a single commit into the Linux git tree, handling conflicts

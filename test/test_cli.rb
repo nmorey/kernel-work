@@ -284,6 +284,38 @@ raise "overlay paths failed" unless f_overlay.paths == ["drivers/net", "drivers/
 raise "overlay grep failed" unless f_overlay.grep == "rdma"
 raise "overlay fixes preserved failed" unless f_overlay.fixes == true
 
+# Test query generation, pathspecs, and post_filter
+raise "pathspecs failed" unless f_custom.pathspecs == ["drivers/net", "':(exclude)drivers/net/wireless'"]
+cmd = f_custom.git_command("HEAD", "HEAD~1")
+raise "git_command rev-list failed" unless cmd.include?("rev-list --no-merges HEAD ^HEAD~1")
+raise "git_command grep failed" unless cmd.include?("--grep='mlx5'")
+raise "git_command author failed" unless cmd.include?("--author='Alice'")
+raise "git_command fixes failed" unless cmd.include?("--grep='Fixes:'")
+
+post_filtered = f_custom.post_filter(["1111111111111111111111111111111111111111 tree-wide: fix all", "2222222222222222222222222222222222222222 net: fix mlx5"])
+raise "post_filter treewide failed" unless post_filtered.length == 1 && post_filtered[0].include?("net: fix mlx5")
+
+# Test compulsory runner in filter_commits
+begin
+  f_custom.filter_commits("HEAD", "HEAD~1", nil)
+  raise "Expected ArgumentError for missing runner"
+rescue ArgumentError
+  # Expected
+end
+
+# Test filter_commits execution with mock runner and block streaming
+mock_runner = Object.new
+mock_runner.define_singleton_method(:path) { "/mock/linux" }
+mock_runner.define_singleton_method(:runGit) { |_cmd| "2222222222222222222222222222222222222222 net: fix mlx5\n" }
+mock_runner.define_singleton_method(:log) { |_level, _msg| }
+
+streamed = []
+res = f_custom.filter_commits("HEAD", "HEAD~1", mock_runner) do |commit, idx, total|
+  streamed << [commit.sha, idx, total]
+end
+raise "filter_commits return count failed" unless res.length == 1
+raise "filter_commits streaming block failed" unless streamed == [["2222222222222222222222222222222222222222", 0, 1]]
+
 # Test CLI::CommitFilter option parser
 filter_parser = OptionParser.new
 parsed_filter_opts = {}
