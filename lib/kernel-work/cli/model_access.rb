@@ -36,6 +36,11 @@ module KernelWork
             # @return [KernelDeployer] Assigned instance
             attr_writer :kernel_deployer
 
+            # Set the CommitResolver domain model instance
+            # @param value [CommitResolver] CommitResolver instance
+            # @return [CommitResolver] Assigned instance
+            attr_writer :commit_resolver
+
             # Access the Linux domain model lazily
             # @return [Linux] Linux instance
             def linux
@@ -70,6 +75,12 @@ module KernelWork
             # @return [KernelDeployer] KernelDeployer instance
             def kernel_deployer
                 @kernel_deployer ||= KernelDeployer.new(linux)
+            end
+
+            # Access the CommitResolver domain model lazily
+            # @return [CommitResolver] CommitResolver instance
+            def commit_resolver
+                @commit_resolver ||= CommitResolver.new(linux: linux, tracker: cve_tracker)
             end
         end
     end

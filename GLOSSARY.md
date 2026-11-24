@@ -24,3 +24,9 @@ _Avoid_: Flag parser, build arguments
 The runner module that orchestrates compiling, staging, transferring, and booting a Linux kernel on a deployment target.
 _Avoid_: Deployment service, installer script, installer
 
+### Commit Resolution
+
+**CommitResolver**:
+The domain module that parses heterogeneous commit, CVE, Bugzilla, and file references into ordered Commit entities.
+_Avoid_: Commit parser, ref locator, SHA resolver
+

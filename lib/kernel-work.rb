@@ -23,6 +23,7 @@ require_relative 'kernel-work/models/kernel_source'
 require_relative 'kernel-work/models/workflow'
 require_relative 'kernel-work/models/target_opts'
 require_relative 'kernel-work/models/kernel_deployer'
+require_relative 'kernel-work/models/commit_resolver'
 
 ###
 # CLI Controllers

@@ -441,6 +441,18 @@ TestHelper.with_test_repos do |env|
     raise "File commit 3 mismatch" unless commits_file[3].sha == "4444444444444444444444444444444444444444"
     raise "Last commit mismatch" unless commits_file[4].sha == "sha_last"
 
+    # Test CommitResolver.resolve directly with unified string and file inputs
+    resolver = KernelWork::CommitResolver.new(linux: linux, tracker: tracker)
+    direct_commits = resolver.resolve([
+      "sha_first",
+      "3333333333333333333333333333333333333333 # Subject text",
+      "CVE-2026-1234",
+      "bsc#99999"
+    ], file: file_path)
+    raise "CommitResolver direct count mismatch" unless direct_commits.length == 7
+    raise "Direct commit subject mismatch" unless direct_commits[1].subject == "Subject text"
+    raise "Direct bsc commit mismatch" unless direct_commits[3].sha == "2222222222222222222222222222222222222222"
+
     # 3. Test BugNotFoundError
     begin
       cli.send(:resolve_commits, { commits: [{ type: :bug, value: "999999" }] })

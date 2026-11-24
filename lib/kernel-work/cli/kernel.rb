@@ -454,91 +454,11 @@ module KernelWork
 
             private
 
-            # Resolve commit and bug references from options into a list of Commit objects,
-            # preserving option order.
-            #
+            # Resolve commit and bug references from options into a list of Commit objects
             # @param opts [Hash] Options hash containing :commits and/or :file
             # @return [Array<Commit>] List of resolved Commit objects
-            # @raise [FileNotFoundError] If a specified file does not exist
-            # @raise [BugNotFoundError] If a bug ID or CVE is not known to the local tracker
-            # @raise [FixShaNotFoundError] If a bug or CVE lacks a fix SHA
             def resolve_commits(opts)
-                entries = (opts[:commits] || []).dup
-
-                if opts[:file] && entries.none? { |e| e.is_a?(Hash) && e[:type] == :file && e[:value] == opts[:file] }
-                    entries << { type: :file, value: opts[:file] }
-                end
-
-                resolved = []
-                entries.each do |entry|
-                    if entry.is_a?(Commit)
-                        resolved << entry
-                    elsif entry.is_a?(String)
-                        resolved << Commit.new(entry, path: linux.path)
-                    elsif entry.is_a?(Hash)
-                        case entry[:type]
-                        when :sha
-                            resolved << Commit.new(entry[:value], path: linux.path)
-                        when :bug
-                            cve = cve_tracker.read_id(entry[:value])
-                            sha = cve.fix_sha
-                            if sha.nil? || sha.empty?
-                                raise FixShaNotFoundError.new(cve.bug_id || entry[:value])
-                            end
-                            c = Commit.new(sha, path: linux.path)
-                            c.extra_desc = "#{cve.cve} bsc##{cve.bug_id}"
-                            c.data = cve
-                            resolved << c
-                        when :file
-                            file_path = entry[:value]
-                            raise FileNotFoundError.new(file_path) unless File.exist?(file_path)
-
-                            File.readlines(file_path).each do |line|
-                                line = line.strip
-                                next if line.empty? || line.start_with?("#")
-
-                                if line =~ /^([0-9a-f]+)\s+#(.*)$/
-                                    resolved << Commit.new($1, subject: $2, path: linux.path)
-                                else
-                                    token = line.split(/\s+/).first
-                                    if token =~ /^[0-9a-f]{40}$/i
-                                        resolved << Commit.new(token, path: linux.path)
-                                    elsif token =~ /^CVE-\d+/i || token =~ /^bsc#\d+/i
-                                        cve = cve_tracker.read_id(token)
-                                        sha = cve.fix_sha
-                                        if sha.nil? || sha.empty?
-                                            raise FixShaNotFoundError.new(cve.bug_id || token)
-                                        end
-                                        c = Commit.new(sha, path: linux.path)
-                                        c.extra_desc = "#{cve.cve} bsc##{cve.bug_id}"
-                                        c.data = cve
-                                        resolved << c
-                                    else
-                                        begin
-                                            if token =~ /^\d+$/
-                                                cve = cve_tracker.read_id(token)
-                                                sha = cve.fix_sha
-                                                if sha.nil? || sha.empty?
-                                                    raise FixShaNotFoundError.new(cve.bug_id || token)
-                                                end
-                                                c = Commit.new(sha, path: linux.path)
-                                                c.extra_desc = "#{cve.cve} bsc##{cve.bug_id}"
-                                                c.data = cve
-                                                resolved << c
-                                            else
-                                                resolved << Commit.new(token, path: linux.path)
-                                            end
-                                        rescue BugNotFoundError
-                                            resolved << Commit.new(token, path: linux.path)
-                                        end
-                                    end
-                                end
-                            end
-                        end
-                    end
-                end
-
-                resolved
+                commit_resolver.resolve(opts[:commits], file: opts[:file])
             end
 
             # Save unhandled SCP commits back to a file if requested

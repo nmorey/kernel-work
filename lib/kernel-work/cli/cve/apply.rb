@@ -38,25 +38,11 @@ module KernelWork
                 # @param _opts [Hash] Options hash.
                 # @param cve_datas [Array<CVE>] CVE data records.
                 # @return [Array<Commit>] List of target commits to patch.
-                # @raise [ShaNotFoundError] If any CVE is missing its fix SHA.
                 def cves_to_patch_list(_opts, cve_datas)
-                    patchlist = []
-                    cve_datas.each do |cve|
-                        status = cve.get_status(branch)
-                        next if status.nil?
-                        next if status != KernelWork::CVE::STATE_TODO
-
-                        bug_id = cve.bug_id
-                        cve_id = cve.cve
-                        sha    = cve.fix_sha
-
-                        raise ShaNotFoundError.new(bug_id) if sha.nil? || sha.empty?
-
-                        c = Commit.new(sha, path: linux.path)
-                        c.extra_desc = "#{cve_id} bsc##{bug_id}"
-                        patchlist << c
+                    todo_cves = cve_datas.select do |cve|
+                        cve.get_status(branch) == KernelWork::CVE::STATE_TODO
                     end
-                    patchlist
+                    commit_resolver.resolve(todo_cves)
                 end
             end
         end
