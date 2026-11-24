@@ -79,7 +79,7 @@ module KernelWork
         # @return [void]
         def tune_last_patch(full_check: false)
             @linux.run("rm -f 0001*.patch")
-            Commit.new("@", path: @linux.path).patchname
+            Commit.new("@", path: @linux.path).export_patch_file
 
             ret = 1
             while ret == 1

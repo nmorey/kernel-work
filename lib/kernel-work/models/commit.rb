@@ -137,18 +137,31 @@ module KernelWork
             end
         end
 
-        # Retrieve the patch filename, generating it if necessary
-        # param len [Integer] Max filename length
-        #
-        # @return [String] The patch filename
-        def patchname(len=DEFAULT_PATCH_NAMELEN)
+        # Retrieve the patch filename without 0001- prefix, generating it cleanly from commit metadata
+        # @param len [Integer] Max filename length
+        # @return [String] The patch filename without 0001- prefix
+        def patchname(len = DEFAULT_PATCH_NAMELEN)
             return @patchname[len] if @patchname[len] != nil
 
-            @patchname[len] = runGit("format-patch -1 --no-signature --filename-max-length=#{len.to_s} #{sha}")
-            # We do not want the patch file for non standard lengths, just the name
-            run("rm -f #{@patchname[len]}") if len != DEFAULT_PATCH_NAMELEN
+            slug = runGit("log -1 --format=%f #{sha}")
+            max_slug = len > 12 ? (len - 12) : len
+            trimmed_slug = slug[0...max_slug]
 
-            return @patchname[len]
+            @patchname[len] = "#{trimmed_slug}.patch"
+        end
+
+        # Retrieve formatted patch content directly from git stdout without disk side-effects
+        # @return [String] Formatted patch output
+        def format_patch_content
+            runGit("format-patch -1 --no-signature --stdout #{sha}")
+        end
+
+        # Export a physical patch file on disk (used for visual diffing with meld)
+        # @param dir [String, nil] Target directory (defaults to commit.path)
+        # @return [String] Path to generated patch file
+        def export_patch_file(dir = nil)
+            out_dir = dir ? "-o #{dir} " : ""
+            runGit("format-patch -1 --no-signature #{out_dir}#{sha}")
         end
 
         # Retrieve the comit message, generating it if necessary

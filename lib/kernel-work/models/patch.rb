@@ -37,41 +37,39 @@ module KernelWork
             name_check(filename: filename, yn_default: yn_default)
             compute_ref(ref: ref)
 
-            i = File.open(@commit.path + "/" + @commit.patchname, "r")
-            o = File.open(fullpath, "w+")
+            lines = @commit.format_patch_content.lines
             p_split = 0
             in_subj = false
-            i.each do |l|
-                case l
-                when /^Subject: \[PATCH/
-                    in_subj = true
-                    o.puts l
-                when /^\n$/
-                    if in_subj == true
-                        o.puts "Git-commit: #{@commit.f_sha}" if @commit.f_sha != ""
-                        o.puts "Patch-mainline: #{@commit.orig_tag}" if @commit.orig_tag != nil
-                        raise NoRefError.new if @ref.to_s == ""
+            File.open(fullpath, "w+") do |o|
+                lines.each do |l|
+                    case l
+                    when /^Subject: \[PATCH/
+                        in_subj = true
+                        o.puts l
+                    when /^\n$/
+                        if in_subj == true
+                            o.puts "Git-commit: #{@commit.f_sha}" if @commit.f_sha != ""
+                            o.puts "Patch-mainline: #{@commit.orig_tag}" if @commit.orig_tag != nil
+                            raise NoRefError.new if @ref.to_s == ""
 
-                        o.puts "References: #{@ref}"
-                        o.puts "Git-repo: #{@commit.git_repo}" if @commit.git_repo != nil
-                        in_subj = false
+                            o.puts "References: #{@ref}"
+                            o.puts "Git-repo: #{@commit.git_repo}" if @commit.git_repo != nil
+                            in_subj = false
+                        end
+                        o.puts l
+                    when /^---\n$/
+                        if p_split == 0
+                            name = @kernel_source.runGit("config --get user.name")
+                            email = @kernel_source.runGit("config --get user.email")
+                            o.puts "Acked-by: #{name} <#{email}>"
+                            p_split = 1
+                        end
+                        o.puts l
+                    else
+                        o.puts l
                     end
-                    o.puts l
-                when /^---\n$/
-                    if p_split == 0
-                        name = @kernel_source.runGit("config --get user.name")
-                        email = @kernel_source.runGit("config --get user.email")
-                        o.puts "Acked-by: #{name} <#{email}>"
-                        p_split = 1
-                    end
-                    o.puts l
-                else
-                    o.puts l
                 end
             end
-            i.close
-            o.close
-            File.delete(i)
         end
 
         # Get the full/absolute path to this patch
