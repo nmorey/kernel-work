@@ -208,6 +208,19 @@ You maintain **only one single physical copy of the repository files on disk**, 
   ```bash
   kernel -c /path/to/alternate-config.yml <command>
   ```
+* **Build Options (`linux.build_opts`):** Configure default compilation options applied across commands such as `scp`, `git_fixes`, `cve apply`, `oldconfig`, and `build`:
+  ```yaml
+  linux:
+    build_opts:
+      build: true                  # Automatically compile after applying commits (default: false)
+      arch: x86_64                 # Default target architecture
+      j: "$(nproc --all --ignore=4)" # Number of parallel build jobs
+      verbose: false               # Verbose build output (V=1)
+      old_kernel: false            # M= build option for older kernels
+      full: false                  # Keep MODVERSIONS and debug symbols in oldconfig
+      build_subset: []             # Subtree paths to restrict build to (e.g. ['drivers/infiniband'])
+  ```
+  When `build: true` is configured, commands like `kernel scp`, `kernel git_fixes`, and `kernel cve apply` will automatically compile commits after applying them. You can override this behavior per invocation using `--no-build` (or `-B` / `--build` to enable compilation when configured to `false`).
 
 ---
 

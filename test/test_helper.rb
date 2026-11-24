@@ -78,9 +78,14 @@ module TestHelper
       ENV["KERNEL_SOURCE_DIR"] = kernel_source_dir
 
       orig_config = KernelWork.config
+      orig_custom_config_path = KernelWork::Config.custom_config_path
+      test_config_path = File.join(tmp, "test_config.yml")
+      KernelWork::Config.custom_config_path = test_config_path
       mock_config = KernelWork::Config.new
       mock_config.linux_git = linux_dir
       mock_config.kernel_source_dir = kernel_source_dir
+      mock_config.settings[:linux][:build_opts] ||= KernelWork::Config::DEFAULTS[:linux][:build_opts].dup
+      mock_config.settings[:linux][:build_opts][:build] = false
       KernelWork.instance_variable_set(:@config, mock_config)
 
       linux = KernelWork::Linux.new(linux_dir)
@@ -104,6 +109,7 @@ module TestHelper
         orig_git_env.each { |v, val| val ? ENV[v] = val : ENV.delete(v) }
         ENV["LINUX_GIT"] = orig_linux_env
         ENV["KERNEL_SOURCE_DIR"] = orig_ks_env
+        KernelWork::Config.custom_config_path = orig_custom_config_path
         KernelWork.instance_variable_set(:@config, orig_config)
       end
     end

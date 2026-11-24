@@ -1,0 +1,19 @@
+# Kernel Work
+
+Tools and workflows for maintaining, patching, and testing SUSE and upstream Linux kernel branches.
+
+## Language
+
+### Build Configuration
+
+**Build Options**:
+The set of compiler, architecture, target subtree, and execution parameters governing Linux kernel build operations.
+_Avoid_: Compile settings, make arguments
+
+**LinuxBuildOpts**:
+The core model object encapsulating build configuration and parameters for Linux kernel compilation actions.
+_Avoid_: Build profile, compile options
+
+**BuildOpts**:
+The command-line interface adapter that parses build-related command-line flags and populates a LinuxBuildOpts instance.
+_Avoid_: Flag parser, build arguments

@@ -86,17 +86,21 @@ TestHelper.with_test_repos do |_env|
 end
 
 # Test Case 4: LinuxBuildOpts & CLI::BuildOpts unit tests
+expected_arch = KernelWork.config.linux.build_opts.arch
+expected_build = KernelWork.config.linux.build_opts.build
+expected_subset = KernelWork.config.linux.build_opts.build_subset || []
+
 l_default = KernelWork::LinuxBuildOpts.new
-raise "LinuxBuildOpts default arch should be :x86_64" unless l_default.arch == :x86_64
-raise "LinuxBuildOpts default build should be false" unless l_default.build == false
-raise "LinuxBuildOpts default build_subset should be empty" unless l_default.build_subset.empty?
-raise "LinuxBuildOpts to_h failed" unless l_default.to_h[:arch] == :x86_64
+raise "LinuxBuildOpts default arch should match config" unless l_default.arch == expected_arch
+raise "LinuxBuildOpts default build should match config" unless l_default.build == expected_build
+raise "LinuxBuildOpts default build_subset should match config" unless l_default.build_subset == expected_subset
+raise "LinuxBuildOpts to_h failed" unless l_default.to_h[:arch] == expected_arch
 
 b_default = KernelWork::CLI::BuildOpts.new
 raise "CLI::BuildOpts should inherit from LinuxBuildOpts" unless b_default.is_a?(KernelWork::LinuxBuildOpts)
-raise "Default arch should be :x86_64" unless b_default.arch == :x86_64
-raise "Default build should be false" unless b_default.build == false
-raise "Default build_subset should be empty" unless b_default.build_subset.empty?
+raise "Default arch should match config" unless b_default.arch == expected_arch
+raise "Default build should match config" unless b_default.build == expected_build
+raise "Default build_subset should match config" unless b_default.build_subset == expected_subset
 
 b_custom = KernelWork::CLI::BuildOpts.new(
   arch: :aarch64,
@@ -156,7 +160,85 @@ raise "parsed path failed" unless parsed_opts[:build_subset] == ["drivers/net"]
 raise "parsed build_opts obj failed" unless parsed_opts[:build_opts].is_a?(KernelWork::CLI::BuildOpts)
 raise "parsed build_opts.build failed" unless parsed_opts[:build_opts].build == true
 
+# Test --no-build flag
+parser_nobuild = OptionParser.new
+parsed_nobuild_opts = {}
+KernelWork::CLI::BuildOpts.add_options(parser_nobuild, parsed_nobuild_opts, with_build: true)
+parser_nobuild.parse(["--no-build"])
+raise "parsed --no-build failed" unless parsed_nobuild_opts[:build] == false
+raise "parsed --no-build build_opts.build failed" unless parsed_nobuild_opts[:build_opts].build == false
+
 puts "Test Case 4 (LinuxBuildOpts and CLI::BuildOpts unit tests and option parsing) Passed"
+
+# Test Case 4B: Global Config Integration for BuildOpts & LinuxBuildOpts
+original_build_opts = KernelWork.config.settings[:linux][:build_opts].dup
+begin
+  # Configure build: true, arch: "arm64", build_subset: "drivers/infiniband"
+  KernelWork.config.settings[:linux][:build_opts] = {
+    arch: "arm64",
+    j: 32,
+    cc: nil,
+    hostcc: nil,
+    verbose: true,
+    old_kernel: false,
+    full: false,
+    build: true,
+    build_subset: "drivers/infiniband"
+  }
+
+  # LinuxBuildOpts should inherit global config defaults
+  l_configured = KernelWork::LinuxBuildOpts.new
+  raise "l_configured build should be true" unless l_configured.build == true
+  raise "l_configured arch should be coerced to :arm64" unless l_configured.arch == :arm64
+  raise "l_configured j should be 32" unless l_configured.j == 32
+  raise "l_configured verbose should be true" unless l_configured.verbose == true
+  raise "l_configured build_subset should be array" unless l_configured.build_subset == ["drivers/infiniband"]
+
+  # CLI::BuildOpts should inherit global config defaults
+  b_configured = KernelWork::CLI::BuildOpts.new
+  raise "b_configured build should be true" unless b_configured.build == true
+  raise "b_configured arch should be :arm64" unless b_configured.arch == :arm64
+
+  # Test kernel scp action defaults when build: true configured
+  scp_parser = OptionParser.new
+  scp_opts = { action: :scp }
+  KernelWork::CLI::Kernel.set_opts(:scp, scp_parser, scp_opts)
+  raise "scp should default build to true from config" unless scp_opts[:build] == true
+  raise "scp build_opts should have build: true" unless scp_opts[:build_opts].build == true
+
+  # Override with --no-build on scp
+  scp_parser.parse(["--no-build"])
+  raise "scp --no-build should override build to false" unless scp_opts[:build] == false
+  raise "scp build_opts.build should be false after --no-build" unless scp_opts[:build_opts].build == false
+
+  # Test kernel git_fixes action defaults when build: true configured
+  fixes_parser = OptionParser.new
+  fixes_opts = { action: :git_fixes }
+  KernelWork::CLI::Kernel.set_opts(:git_fixes, fixes_parser, fixes_opts)
+  raise "git_fixes should default build to true from config" unless fixes_opts[:build] == true
+  raise "git_fixes build_opts should have build: true" unless fixes_opts[:build_opts].build == true
+
+  # Override with --no-build on git_fixes
+  fixes_parser.parse(["--no-build"])
+  raise "git_fixes --no-build should override build to false" unless fixes_opts[:build] == false
+
+  # Test CVE apply action defaults when build: true configured
+  cve_parser = OptionParser.new
+  cve_opts = { action: :apply }
+  KernelWork::CLI::CVE::CveAction.set_opts(:apply, cve_parser, cve_opts)
+  raise "cve apply should default build to true from config" unless cve_opts[:build] == true
+
+  cve_parser.parse(["--no-build"])
+  raise "cve apply --no-build should override build to false" unless cve_opts[:build] == false
+
+  # Test explicit false parameter overrides config true
+  l_explicit_false = KernelWork::LinuxBuildOpts.new(build: false)
+  raise "explicit false should override config true" unless l_explicit_false.build == false
+ensure
+  KernelWork.config.settings[:linux][:build_opts] = original_build_opts
+end
+
+puts "Test Case 4B (Global Config Integration for BuildOpts) Passed"
 
 # Test Case 5: CommitFilter and CLI::CommitFilter unit tests and option parsing
 f_default = KernelWork::CommitFilter.new

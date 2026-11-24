@@ -15,6 +15,17 @@ module KernelWork
       kernel_source_dir_env_var: "KERNEL_SOURCE_DIR",
       hyperlinks: true,
       linux: {
+        build_opts: {
+          arch: :x86_64,
+          j: "$(nproc --all --ignore=4)",
+          cc: nil,
+          hostcc: nil,
+          verbose: false,
+          old_kernel: false,
+          full: false,
+          build: false,
+          build_subset: []
+        },
         default_j_opt: "$(nproc --all --ignore=4)",
         remote: "SUSE",
         git_fixes_url: "http://fixes.prg2.suse.org/current/",
@@ -213,6 +224,7 @@ module KernelWork
                 raise DeprecatedConfigError.new(:suse, :kernel_source)
             end
             deep_merge!(@settings, loaded)
+            sync_build_opts!(loaded)
         else
             save_config # Save defaults if no config exists
         end
@@ -259,6 +271,49 @@ module KernelWork
         end
       end
       target
+    end
+
+    # Synchronize build options and default_j_opt between config and defaults
+    # @param loaded [Hash]
+    def sync_build_opts!(loaded = {})
+      return unless @settings[:linux].is_a?(Hash)
+
+      @settings[:linux][:build_opts] ||= deep_copy(DEFAULTS[:linux][:build_opts])
+
+      loaded_linux = loaded[:linux] || loaded["linux"] || {}
+
+      # Handle top-level build_opts
+      top_build_opts = loaded[:build_opts] || loaded["build_opts"]
+      if top_build_opts.is_a?(Hash)
+        top_build_opts.each do |k, v|
+          @settings[:linux][:build_opts][k.to_sym] = v
+        end
+      end
+
+      # Handle build_opts under linux with string or symbol keys
+      if loaded_linux.is_a?(Hash)
+        linux_build_opts = loaded_linux[:build_opts] || loaded_linux["build_opts"]
+        if linux_build_opts.is_a?(Hash)
+          linux_build_opts.each do |k, v|
+            @settings[:linux][:build_opts][k.to_sym] = v
+          end
+        end
+
+        # Direct linux: build: true
+        val = loaded_linux[:build].nil? ? loaded_linux["build"] : loaded_linux[:build]
+        @settings[:linux][:build_opts][:build] = val unless val.nil?
+
+        default_j = loaded_linux[:default_j_opt] || loaded_linux["default_j_opt"]
+        if default_j && (!linux_build_opts || (!linux_build_opts[:j] && !linux_build_opts["j"]))
+          @settings[:linux][:build_opts][:j] = default_j
+        elsif linux_build_opts && (linux_build_opts[:j] || linux_build_opts["j"])
+          @settings[:linux][:default_j_opt] = (linux_build_opts[:j] || linux_build_opts["j"])
+        end
+      end
+
+      # Direct top-level build: true
+      top_build = loaded[:build].nil? ? loaded["build"] : loaded[:build]
+      @settings[:linux][:build_opts][:build] = top_build unless top_build.nil?
     end
 
     # Wrapper class for recursive configuration access via method calls or brackets
