@@ -895,12 +895,12 @@ begin
   end
 
   # Test colour helper
-  if KernelWork::CVE.colour(KernelWork::CVE::STATE_TODO) != "ToDo".red ||
+  if KernelWork::CVE.colour(KernelWork::CVE::STATE_TODO) != "ToDo".red.bold ||
      KernelWork::CVE.colour(KernelWork::CVE::STATE_MERGED) != "Merged".green ||
      KernelWork::CVE.colour(KernelWork::CVE::STATE_APPLIED) != "Applied".brown ||
      KernelWork::CVE.colour(KernelWork::CVE::STATE_BLACKLISTED) != "Blacklisted".gray ||
      KernelWork::CVE.colour(KernelWork::CVE::STATE_PUSHED) != "Pushed".blue ||
-     KernelWork::CVE.colour(KernelWork::CVE::STATE_TODO, "Custom") != "Custom".red ||
+     KernelWork::CVE.colour(KernelWork::CVE::STATE_TODO, "Custom") != "Custom".red.bold ||
      cve_obj.colour(KernelWork::CVE::STATE_MERGED, "Custom") != "Custom".green ||
      cve_obj.color(KernelWork::CVE::STATE_APPLIED, "Custom") != "Custom".brown ||
      cve_obj.colour(KernelWork::CVE::STATE_BLACKLISTED, "Custom") != "Custom".gray
