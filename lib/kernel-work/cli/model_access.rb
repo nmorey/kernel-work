@@ -31,10 +31,10 @@ module KernelWork
             # @return [BugzillaClient] Assigned instance
             attr_writer :bugzilla
 
-            # Set the KernelInstaller domain model instance
-            # @param value [KernelInstaller] KernelInstaller instance
-            # @return [KernelInstaller] Assigned instance
-            attr_writer :kernel_installer
+            # Set the KernelDeployer domain model instance
+            # @param value [KernelDeployer] KernelDeployer instance
+            # @return [KernelDeployer] Assigned instance
+            attr_writer :kernel_deployer
 
             # Access the Linux domain model lazily
             # @return [Linux] Linux instance
@@ -66,10 +66,10 @@ module KernelWork
                 @bugzilla ||= BugzillaClient.new(KernelWork.config.cve.to_h)
             end
 
-            # Access the KernelInstaller domain model lazily
-            # @return [KernelInstaller] KernelInstaller instance
-            def kernel_installer
-                @kernel_installer ||= KernelInstaller.new(linux)
+            # Access the KernelDeployer domain model lazily
+            # @return [KernelDeployer] KernelDeployer instance
+            def kernel_deployer
+                @kernel_deployer ||= KernelDeployer.new(linux)
             end
         end
     end

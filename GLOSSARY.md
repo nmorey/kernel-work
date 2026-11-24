@@ -17,3 +17,10 @@ _Avoid_: Build profile, compile options
 **BuildOpts**:
 The command-line interface adapter that parses build-related command-line flags and populates a LinuxBuildOpts instance.
 _Avoid_: Flag parser, build arguments
+
+### Deployment
+
+**KernelDeployer**:
+The runner module that orchestrates compiling, staging, transferring, and booting a Linux kernel on a deployment target.
+_Avoid_: Deployment service, installer script, installer
+

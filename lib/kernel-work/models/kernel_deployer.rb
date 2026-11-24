@@ -6,7 +6,7 @@ require 'tempfile'
 module KernelWork
     # Handles deployment, installation, and testing of Linux kernels on remote or local targets.
     # Supports kexec fast reboot, GRUB boot configuration, and minimal lsmod module synchronization.
-    class KernelInstaller < Common
+    class KernelDeployer < Common
         # Abstract base class representing a deployment target environment
         class Target < Common
             # @!attribute [r] opts
@@ -17,23 +17,30 @@ module KernelWork
             #   @return [Boolean] Whether running in dry-run mode
             attr_reader :dry_run
 
+            # @!attribute [r] executor
+            #   @return [Object, nil] Optional command executor
+            attr_reader :executor
+
             # Initialize a new Target instance
             # @param opts [TargetOpts] Target options
             # @param dry_run [Boolean] Whether to execute in dry-run mode
-            def initialize(opts, dry_run: false)
+            # @param executor [Object, nil] Optional command executor
+            def initialize(opts, dry_run: false, executor: nil)
                 @opts = opts
                 @dry_run = !!dry_run
+                @executor = executor
             end
 
             # Factory method to instantiate the appropriate Target subclass
             # @param target_opts [TargetOpts] Target options
             # @param dry_run [Boolean] Whether to execute in dry-run mode
+            # @param executor [Object, nil] Optional command executor
             # @return [Target] Instance of LocalTarget or RemoteTarget
-            def self.build(target_opts, dry_run: false)
+            def self.build(target_opts, dry_run: false, executor: nil)
                 if target_opts.local?
-                    LocalTarget.new(target_opts, dry_run: dry_run)
+                    LocalTarget.new(target_opts, dry_run: dry_run, executor: executor)
                 else
-                    RemoteTarget.new(target_opts, dry_run: dry_run)
+                    RemoteTarget.new(target_opts, dry_run: dry_run, executor: executor)
                 end
             end
 
@@ -173,8 +180,6 @@ module KernelWork
                 run_target("modprobe -r #{mod_name} ; insmod #{target_dest} || modprobe #{mod_name}")
             end
 
-            protected
-
             # Low-level execution of a command on the target environment
             # @param cmd [String] Shell command to execute on target
             # @param capture [Boolean] Whether to capture and return stdout
@@ -194,6 +199,8 @@ module KernelWork
             def copy_to_target(local_src, target_dest, extra_args = [])
                 raise NotImplementedError, "#{self.class} must implement #copy_to_target"
             end
+
+            protected
 
             # Execute a command on the target environment, intercepted during dry-run
             # @param cmd [String] Shell command to execute
@@ -219,6 +226,8 @@ module KernelWork
                 if @dry_run
                     log(:INFO, "[DRY-RUN] #{cmd}")
                     0
+                elsif @executor
+                    @executor.runSystem(cmd, catch_err: catch_err)
                 else
                     runSystem(cmd, catch_err: catch_err)
                 end
@@ -227,8 +236,6 @@ module KernelWork
 
         # Deployment target implementation for remote hosts via SSH and rsync
         class RemoteTarget < Target
-            protected
-
             # Low-level execution of a command on the remote host via SSH
             # @param cmd [String] Command to execute on remote host
             # @param capture [Boolean] Whether to capture stdout
@@ -238,7 +245,11 @@ module KernelWork
                 port_arg = (@opts.port && @opts.port.to_i != 22) ? "-p #{@opts.port} " : ""
                 escaped_cmd = cmd.gsub('"', '\"')
                 ssh_cmd = "ssh -o StrictHostKeyChecking=accept-new #{port_arg}#{@opts.host} \"#{escaped_cmd}\""
-                capture ? run(ssh_cmd) : runSystem(ssh_cmd, catch_err: catch_err)
+                if @executor
+                    capture ? @executor.run(ssh_cmd) : @executor.runSystem(ssh_cmd, catch_err: catch_err)
+                else
+                    capture ? run(ssh_cmd) : runSystem(ssh_cmd, catch_err: catch_err)
+                end
             end
 
             # Copy local files to remote destination using rsync over SSH
@@ -256,8 +267,6 @@ module KernelWork
 
         # Deployment target implementation for local installations using sudo and direct copying/rsync
         class LocalTarget < Target
-            protected
-
             # Low-level execution of a command on the local target, optionally elevated with sudo
             # @param cmd [String] Command to execute on local system
             # @param capture [Boolean] Whether to capture stdout
@@ -270,7 +279,11 @@ module KernelWork
                 else
                     cmd
                 end
-                capture ? run(final_cmd) : runSystem(final_cmd, catch_err: catch_err)
+                if @executor
+                    capture ? @executor.run(final_cmd) : @executor.runSystem(final_cmd, catch_err: catch_err)
+                else
+                    capture ? run(final_cmd) : runSystem(final_cmd, catch_err: catch_err)
+                end
             end
 
             # Copy local files to destination directory using rsync with optional sudo
@@ -290,10 +303,16 @@ module KernelWork
         #   @return [Linux] Linux model instance
         attr_reader :linux
 
-        # Initialize a new KernelInstaller instance
+        # @!attribute [r] executor
+        #   @return [Object, nil] Optional command executor
+        attr_reader :executor
+
+        # Initialize a new KernelDeployer instance
         # @param linux [Linux, nil] Linux model object
-        def initialize(linux = nil)
+        # @param executor [Object, nil] Optional command executor
+        def initialize(linux = nil, executor: nil)
             @linux = linux || Linux.new
+            @executor = executor
         end
 
         # Create a Target instance from a TargetOpts configuration
@@ -301,7 +320,7 @@ module KernelWork
         # @param dry_run [Boolean] Whether to execute in dry-run mode
         # @return [Target] Instance of LocalTarget or RemoteTarget
         def create_target(target_opts, dry_run: false)
-            Target.build(target_opts, dry_run: dry_run)
+            Target.build(target_opts, dry_run: dry_run, executor: @executor)
         end
 
         # Resolve target configuration by target name or by matching active working branch
@@ -334,6 +353,68 @@ module KernelWork
             target
         end
 
+        # Deploy, install, and test the built kernel on a target
+        # @param target_opts [TargetOpts] Target configuration options
+        # @param build_opts [LinuxBuildOpts] Kernel compilation build options
+        # @param hot_module [String, nil] Local path to a single kernel module to hot reload
+        # @param dry_run [Boolean] Whether to execute in dry run mode
+        # @return [void]
+        def deploy(target_opts, build_opts: LinuxBuildOpts.new, hot_module: nil, dry_run: false)
+            target = create_target(target_opts, dry_run: dry_run)
+            log(:INFO, "Preparing for kernel deployment to #{target_opts.host}...")
+
+            # Hot reload single module if requested
+            if hot_module
+                target.hot_reload_module(hot_module)
+                return
+            end
+
+            b_opts = build_opts || LinuxBuildOpts.new
+
+            # Build kernel if out of date or image missing
+            unless @linux.image_matches_head?(b_opts.arch)
+                log(:INFO, "Built kernel is out of date") if File.exist?(@linux.kernel_image_path(b_opts.arch))
+                log(:INFO, "Building kernel for deployment...")
+                @linux.run_build(b_opts) unless dry_run
+            end
+
+            krel = @linux.kernel_release(b_opts.arch)
+            kernel_img = @linux.kernel_image_path(b_opts.arch)
+
+            # Install vmlinuz
+            target.install_kernel(krel, kernel_img)
+
+            # Prepare module staging directory
+            mod_path = @linux.modules_staging_path(b_opts.arch, krel)
+            unless File.directory?(mod_path) || dry_run
+                log(:INFO, "Installing modules to local staging directory...")
+                @linux.install_modules_to_staging(b_opts, strip: target_opts.strip_modules)
+            end
+
+            # Calculate modules to synchronize
+            file_list = nil
+            if target_opts.minimal_modules
+                log(:INFO, "Fetching active modules from target to filter transfer...")
+                active_mods = target.fetch_lsmod
+                file_list = calculate_module_subset(
+                    mod_path,
+                    active_mods,
+                    extra_modules: target_opts.extra_modules,
+                    extra_subsets: b_opts.build_subset
+                )
+                log(:INFO, "Selected #{file_list.length} module files for upload")
+            end
+
+            # Install modules
+            target.install_modules(krel, mod_path, file_list: file_list)
+
+            # Target depmod and dracut
+            target.depmod_and_dracut(krel, run_dracut: target_opts.dracut)
+
+            # Boot target
+            target.boot(krel)
+        end
+
         # Calculate minimal module file list based on active modules and dependencies
         # @param staging_modules_dir [String] Path to local modules directory containing modules.dep
         # @param active_modules [Array<String>] Active module names from target
@@ -358,47 +439,70 @@ module KernelWork
                 end
             end
 
-            needed_paths = Set.new
-            visited_mods = Set.new
+            needed_files = Set.new
+            queue = []
 
-            normalized_extra = Array(extra_modules).map do |m|
-                File.basename(m.to_s).sub(/\.ko(\.zst|\.xz|\.gz)?$/, '').tr('-', '_')
+            # 1. Active modules from target
+            (active_modules || []).each do |mod|
+                norm = mod.tr('-', '_')
+                queue << norm if mod_map.key?(norm)
             end
 
-            queue = (Array(active_modules) + normalized_extra).uniq
-
-            while !queue.empty?
-                mod_name = queue.shift
-                next if visited_mods.include?(mod_name)
-                visited_mods << mod_name
-
-                entry = mod_map[mod_name]
-                next unless entry
-
-                needed_paths << entry[:path]
-                entry[:deps].each do |dep_path|
-                    needed_paths << dep_path
-                    dep_name = File.basename(dep_path).sub(/\.ko(\.zst|\.xz|\.gz)?$/, '').tr('-', '_')
-                    queue << dep_name unless visited_mods.include?(dep_name)
-                end
+            # 2. Extra modules explicitly requested
+            (extra_modules || []).each do |mod|
+                norm = mod.tr('-', '_')
+                queue << norm if mod_map.key?(norm)
             end
 
-            # Include any files matching extra subsets
-            if extra_subsets && !extra_subsets.empty?
-                mod_map.each_value do |entry|
-                    if extra_subsets.any? { |sub| entry[:path].include?(sub) }
-                        needed_paths << entry[:path]
-                        entry[:deps].each { |d| needed_paths << d }
+            # 3. Extra subtree paths requested
+            (extra_subsets || []).each do |subset|
+                clean_sub = subset.sub(/^\/+/, '').sub(/\/+$/, '')
+                mod_map.each do |_name, info|
+                    if info[:path].include?(clean_sub)
+                        needed_files << info[:path]
+                        info[:deps].each { |d| needed_files << d }
                     end
                 end
             end
 
-            # Include standard module metadata files if present
-            ["modules.order", "modules.builtin", "modules.builtin.modinfo"].each do |f|
-                needed_paths << f if File.exist?(File.join(staging_modules_dir, f))
+            # Transitive dependency expansion
+            visited = Set.new
+            until queue.empty?
+                curr = queue.shift
+                next if visited.include?(curr)
+
+                visited << curr
+                info = mod_map[curr]
+                next unless info
+
+                needed_files << info[:path]
+                info[:deps].each do |dep_path|
+                    needed_files << dep_path
+                    dep_name = File.basename(dep_path).sub(/\.ko(\.zst|\.xz|\.gz)?$/, '').tr('-', '_')
+                    queue << dep_name unless visited.include?(dep_name)
+                end
             end
 
-            needed_paths.to_a
+            # Always include core dependency and symbol metadata files if they exist
+            metadata_files = %w[
+                modules.dep
+                modules.dep.bin
+                modules.symbols
+                modules.symbols.bin
+                modules.alias
+                modules.alias.bin
+                modules.builtin
+                modules.builtin.bin
+                modules.builtin.modinfo
+                modules.order
+                modules.devname
+                modules.softdep
+            ]
+            metadata_files.each do |meta|
+                needed_files << meta if File.exist?(File.join(staging_modules_dir, meta))
+            end
+
+            needed_files.to_a.sort
         end
     end
 end

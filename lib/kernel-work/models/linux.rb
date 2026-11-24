@@ -206,6 +206,48 @@ module KernelWork
             File.join(@path, b_dir, candidates.first)
         end
 
+        # Check if the compiled kernel image exists and matches current git HEAD commit
+        # @param arch [Symbol, String] Target architecture
+        # @return [Boolean] True if kernel image exists and its version matches HEAD
+        def image_matches_head?(arch = :x86_64)
+            kernel_img = kernel_image_path(arch)
+            return false unless File.exist?(kernel_img)
+
+            uname_str = run("strings #{kernel_img} | grep -- -devel | head -n1")
+            sha = uname_str.gsub(/.*#[0-9]+-([0-9a-f]{12}) SMP.*/, '\1')
+            head = Commit.new("HEAD")
+            sha == head.f_sha[0..11]
+        end
+
+        # Get path to the local staging directory for modules
+        # @param arch [Symbol, String] Target architecture
+        # @return [String] Path to staging directory
+        def staging_base_path(arch = :x86_64)
+            _arch_name, _arch_info, b_dir = arch_to_bdir(arch)
+            File.join(@path, b_dir, "staging")
+        end
+
+        # Get path to the module installation directory inside staging
+        # @param arch [Symbol, String] Target architecture
+        # @param krel [String, nil] Kernel release version
+        # @return [String] Path to staged modules directory
+        def modules_staging_path(arch = :x86_64, krel = nil)
+            release = krel || kernel_release(arch)
+            File.join(staging_base_path(arch), "usr/lib/modules/#{release}")
+        end
+
+        # Install compiled modules into the local staging directory
+        # @param build_opts [LinuxBuildOpts] Build options instance
+        # @param strip [Boolean] Whether to strip debug symbols from modules
+        # @return [void]
+        def install_modules_to_staging(build_opts, strip: false)
+            b_opts = build_opts || LinuxBuildOpts.new
+            staging_base = staging_base_path(b_opts.arch)
+            make_flags = gen_make_flags(b_opts)
+            strip_arg = strip ? " INSTALL_MOD_STRIP=1" : ""
+            runSystem("make #{make_flags} modules_install INSTALL_MOD_PATH=#{staging_base}#{strip_arg}")
+        end
+
 
         # Run oldconfig or olddefconfig
         # @param build_opts [LinuxBuildOpts] Build options instance

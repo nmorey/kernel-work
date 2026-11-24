@@ -345,7 +345,7 @@ module KernelWork
             def deploy(opts)
                 build_opts = BuildOpts.from_opts(opts)
                 current_branch = linux.branch
-                target_opts = kernel_installer.resolve_target(opts[:target], current_branch, force: opts[:force])
+                target_opts = kernel_deployer.resolve_target(opts[:target], current_branch, force: opts[:force])
                 target_opts.dracut = opts[:dracut] unless opts[:dracut].nil?
                 target_opts.update_grub = opts[:grub] unless opts[:grub].nil?
                 target_opts.reboot = opts[:reboot] unless opts[:reboot].nil?
@@ -357,8 +357,7 @@ module KernelWork
                     target_opts.extra_modules = (target_opts.extra_modules + opts[:extra_modules]).uniq
                 end
 
-                workflow.deploy(
-                    kernel_installer,
+                kernel_deployer.deploy(
                     target_opts,
                     build_opts: build_opts,
                     hot_module: opts[:module],

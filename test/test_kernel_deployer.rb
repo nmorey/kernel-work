@@ -2,7 +2,7 @@ require_relative 'test_helper'
 require 'tmpdir'
 require 'fileutils'
 
-puts "Running KernelInstaller and TargetOpts unit tests..."
+puts "Running KernelDeployer and TargetOpts unit tests..."
 
 # Verify backward-compatibility alias
 raise "Expected KernelWork::InstallTarget to alias TargetOpts" unless KernelWork::InstallTarget == KernelWork::TargetOpts
@@ -85,7 +85,7 @@ puts "Test Case 2 (TargetOpts.from_config and to_h) Passed"
 
 # Test Case 3: Target hierarchy instantiation and exec_target implementation
 module KernelWork
-    class TestRemoteTarget < KernelWork::KernelInstaller::RemoteTarget
+    class TestRemoteTarget < KernelWork::KernelDeployer::RemoteTarget
         attr_reader :last_run, :last_run_system
 
         def run(cmd)
@@ -99,7 +99,7 @@ module KernelWork
         end
     end
 
-    class TestLocalTarget < KernelWork::KernelInstaller::LocalTarget
+    class TestLocalTarget < KernelWork::KernelDeployer::LocalTarget
         attr_reader :last_run, :last_run_system
 
         def run(cmd)
@@ -115,12 +115,12 @@ module KernelWork
 end
 
 remote_target = KernelWork::TestRemoteTarget.new(target_remote)
-raise "Expected RemoteTarget instance" unless remote_target.is_a?(KernelWork::KernelInstaller::RemoteTarget)
+raise "Expected RemoteTarget instance" unless remote_target.is_a?(KernelWork::KernelDeployer::RemoteTarget)
 remote_target.send(:exec_target, "uname -r", capture: true)
 raise "Expected ssh command with capture, got: #{remote_target.last_run}" unless remote_target.last_run.include?("ssh -o StrictHostKeyChecking=accept-new") && remote_target.last_run.include?("root@192.168.1.50")
 
 local_target = KernelWork::TestLocalTarget.new(target_local)
-raise "Expected LocalTarget instance" unless local_target.is_a?(KernelWork::KernelInstaller::LocalTarget)
+raise "Expected LocalTarget instance" unless local_target.is_a?(KernelWork::KernelDeployer::LocalTarget)
 local_target.send(:exec_target, "depmod -a")
 raise "Expected sudo command, got: #{local_target.last_run_system}" unless local_target.last_run_system.include?("sudo sh -c")
 
@@ -128,10 +128,27 @@ local_no_sudo = KernelWork::TestLocalTarget.new(KernelWork::TargetOpts.new(name:
 local_no_sudo.send(:exec_target, "depmod -a")
 raise "Expected non-sudo command, got: #{local_no_sudo.last_run_system}" unless local_no_sudo.last_run_system == "depmod -a"
 
+# Test Case 3B: Target with injected executor
+class DummyExecutor
+    attr_reader :last_run, :last_run_system
+    def run(cmd)
+        @last_run = cmd
+        "6.4.0-test\n"
+    end
+    def runSystem(cmd, catch_err: false)
+        @last_run_system = cmd
+        0
+    end
+end
+exec = DummyExecutor.new
+injected_target = KernelWork::KernelDeployer::Target.build(target_remote, executor: exec)
+injected_target.exec_target("uname -r", capture: true)
+raise "Expected executor to capture ssh command" unless exec.last_run.include?("ssh -o StrictHostKeyChecking=accept-new") && exec.last_run.include?("uname -r")
+
 puts "Test Case 3 (Target instantiation and exec_target) Passed"
 
 # Test Case 4: Centralized dry-run execution wrappers
-dry_target = KernelWork::KernelInstaller::Target.build(target_remote, dry_run: true)
+dry_target = KernelWork::KernelDeployer::Target.build(target_remote, dry_run: true)
 out = dry_target.send(:run_target, "cat /proc/modules", capture: true, dry_run_return: "test_output")
 raise "Expected dry_run_return" unless out == "test_output"
 
@@ -148,7 +165,7 @@ executed_commands = []
 dummy_target_opts = KernelWork::TargetOpts.new(name: "dummytarget", host: "testhost")
 
 module KernelWork
-    class MockTarget < KernelWork::KernelInstaller::RemoteTarget
+    class MockTarget < KernelWork::KernelDeployer::RemoteTarget
         attr_accessor :log_commands
 
         def initialize(opts)
@@ -251,7 +268,7 @@ Dir.mktmpdir do |dir|
     File.write(File.join(dir, "modules.builtin"), "kernel/block/elevator.ko\n")
     File.write(File.join(dir, "modules.order"), "kernel/net/core/netcore.ko\n")
 
-    installer = KernelWork::KernelInstaller.new
+    installer = KernelWork::KernelDeployer.new
     needed = installer.calculate_module_subset(dir, ["e1000e"])
 
     raise "Missing e1000e.ko" unless needed.include?("kernel/drivers/net/ethernet/intel/e1000e/e1000e.ko")
@@ -289,7 +306,7 @@ KernelWork.config.settings[:test] = {
     }
 }
 
-installer = KernelWork::KernelInstaller.new
+installer = KernelWork::KernelDeployer.new
 
 # Branch matching with inherited defaults
 t = installer.resolve_target(nil, "SLE15-SP5")
@@ -379,4 +396,4 @@ raise "Expected defaults extra_modules" unless opts_defaults[:extra_modules] == 
 
 puts "Test Case 9 (CLI OptionParser target defaults action options) Passed"
 
-puts "\nAll KernelInstaller and TargetOpts unit tests passed successfully!"
+puts "\nAll KernelDeployer and TargetOpts unit tests passed successfully!"

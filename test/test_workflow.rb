@@ -209,8 +209,8 @@ TestHelper.with_test_repos do |env|
 
   puts "Test Case 5 (Workflow with CveTracker integration) Passed"
 
-  # Test Case 6: test_deploy in dry_run mode with KernelInstaller
-  installer = KernelWork::KernelInstaller.new(linux)
+  # Test Case 6: test_deploy in dry_run mode with KernelDeployer
+  deployer = KernelWork::KernelDeployer.new(linux)
   target_config = {
       host: "root@remote.test",
       branch: "master",
@@ -242,9 +242,9 @@ TestHelper.with_test_repos do |env|
   target_opts.update_grub = false
   target_opts.reboot = false
 
-  wf.deploy(installer, target_opts, dry_run: true)
+  deployer.deploy(target_opts, dry_run: true)
 
-  puts "Test Case 6 (Workflow#test_deploy dry_run with KernelInstaller) Passed"
+  puts "Test Case 6 (KernelDeployer#deploy dry_run) Passed"
 end
 
 puts "All Workflow unit tests passed successfully!"
