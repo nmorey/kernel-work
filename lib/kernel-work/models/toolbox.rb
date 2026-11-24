@@ -18,6 +18,8 @@ module KernelWork
         attr_writer :cve_tracker
         # @!attribute [w] bugzilla
         attr_writer :bugzilla
+        # @!attribute [w] cve_coordinator
+        attr_writer :cve_coordinator
 
         # @!attribute [r] linux_path
         #   @return [String, nil]
@@ -96,6 +98,12 @@ module KernelWork
         # @return [BugzillaClient]
         def bugzilla
             @bugzilla ||= BugzillaClient.new(KernelWork.config.cve.to_h)
+        end
+
+        # Access the CVE coordinator lazily
+        # @return [CveCoordinator]
+        def cve_coordinator
+            @cve_coordinator ||= CveCoordinator.new(tracker: cve_tracker, bugzilla: bugzilla, kernel_source: kernel_source)
         end
 
         # Verify on demand that the Linux repository is on a recognized branch

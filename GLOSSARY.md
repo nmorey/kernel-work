@@ -36,4 +36,11 @@ _Avoid_: Commit parser, ref locator, SHA resolver
 The coordinator module that encapsulates repository paths, on-demand branch validation, and collaborator lifecycle (Linux, KernelSource, Workflow, Deployer, CommitResolver, CveTracker, BugzillaClient).
 _Avoid_: Context, service container, environment manager
 
+### CVE Lifecycle
+
+**CveCoordinator**:
+The domain module that coordinates Bugzilla synchronization, comment parsing, cache reconciliation, branch state machines, and resolved-bug purging.
+_Avoid_: CveService, CveManager, BugzillaSyncer
+
+
 

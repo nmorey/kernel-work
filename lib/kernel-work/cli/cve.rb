@@ -172,7 +172,7 @@ module KernelWork
                 def blacklist(opts)
                     cve = cve_tracker.read_id(opts[:bugzilla_id])
                     kernel_source.runSystem("./scripts/cve_tools/blacklist-cve add #{cve.cve} #{branch} '#{opts[:bugzilla_ref]}'")
-                    cve.set_status(branch, KernelWork::CVE::STATE_BLACKLISTED)
+                    cve_coordinator.set_status(cve, branch, KernelWork::CVE::STATE_BLACKLISTED)
                 end
 
                 # Push action
@@ -203,13 +203,7 @@ module KernelWork
                 def reassign(opts)
                     fetch(opts) if opts[:fetch] != false
 
-                    cve_files = cve_tracker.read_all
-                    if cve_files.empty?
-                        log(:INFO, "No CVE tracking data found.")
-                        return
-                    end
-
-                    merged_cves = cve_files.select(&:all_merged?)
+                    merged_cves = cve_coordinator.reassignable_cves
                     if merged_cves.empty?
                         log(:INFO, "No merged CVEs found to reassign.")
                         return
@@ -238,15 +232,7 @@ module KernelWork
                         end
 
                         log(:INFO, "Reassigning #{cve_s} to #{assignee}...")
-                        bugzilla.update_bug(cve.bug_id, {
-                            assigned_to: assignee,
-                            comment: {
-                                body: comment_msg,
-                                is_private: true
-                            }
-                        })
-
-                        cve_tracker.delete_bug(cve.bug_id)
+                        cve_coordinator.reassign_cve(cve, assignee: assignee, comment: comment_msg)
                         log(:INFO, "Successfully reassigned #{cve_s} to #{assignee} and dropped from tracker.")
                         reassigned_count += 1
                     end
@@ -259,6 +245,22 @@ module KernelWork
                 end
 
                 private
+
+                # Parse Bugzilla comments to extract CVE metadata (delegates to CveCoordinator)
+                # @param comments [Array<Hash>] Bug comments
+                # @return [Hash, nil] Extracted security fix metadata
+                def parse_cve_comment(comments)
+                    cve_coordinator.parse_cve_comment(comments)
+                end
+
+                # Calculate the new CVE state based on git commits (delegates to CveCoordinator)
+                # @param sha [String, nil] Fix SHA
+                # @param unpushed_commits [Array<String>] List of unpushed commits
+                # @param unmerged_commits [Array<String>] List of unmerged commits
+                # @return [String] Calculated state
+                def cve_calc_new_state(sha, unpushed_commits, unmerged_commits)
+                    cve_coordinator.calculate_state(sha, unpushed_commits, unmerged_commits)
+                end
 
                 # Find build subset based on modified files
                 # @param sha [String] Commit SHA to identify changes in

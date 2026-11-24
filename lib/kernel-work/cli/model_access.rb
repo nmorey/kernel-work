@@ -61,6 +61,12 @@ module KernelWork
                 toolbox.bugzilla = val
             end
 
+            # Set the CveCoordinator domain model instance
+            # @param val [CveCoordinator] CveCoordinator instance
+            def cve_coordinator=(val)
+                toolbox.cve_coordinator = val
+            end
+
             # Access the Linux domain model lazily
             # @return [Linux]
             def linux
@@ -101,6 +107,12 @@ module KernelWork
             # @return [BugzillaClient]
             def bugzilla
                 toolbox.bugzilla
+            end
+
+            # Access the CVE coordinator lazily
+            # @return [CveCoordinator]
+            def cve_coordinator
+                toolbox.cve_coordinator
             end
         end
     end
