@@ -142,6 +142,7 @@ module KernelWork
                 when :git_fixes
                     opts_parser.on("-s", "--subtree <subtree>", String, "Which subtree to check git-fixes from.") { |val| opts[:git_fixes_subtree] = val }
                     opts_parser.on("-l", "--list-only", "Only list pending patches.") { |_val| opts[:git_fixes_listonly] = true }
+                    BuildOpts.add_options(opts_parser, opts, with_build: true, with_compiler: false)
                 when :deploy
                     opts[:target] = nil
                     opts[:kexec] = false
