@@ -20,13 +20,20 @@ puts "Test Case 1 (CLI::Kernel.set_opts and check_opts) Passed"
 TestHelper.with_test_repos do |env|
   linux = env[:linux]
   ks = env[:kernel_source]
+  toolbox = env[:toolbox]
   cli = KernelWork::CLI::Kernel.new
-  cli.linux = linux
-  cli.kernel_source = ks
+  cli.toolbox = toolbox
 
+  raise "cli.toolbox not set" unless cli.toolbox == toolbox
   raise "cli.linux not set" unless cli.linux == linux
   raise "cli.kernel_source not set" unless cli.kernel_source == ks
   raise "cli.workflow not set" unless cli.workflow.is_a?(KernelWork::Workflow)
+
+  # Test Toolbox branch verification methods
+  raise "verify_linux_branch! mismatch" unless toolbox.verify_linux_branch! == "master"
+  raise "verify_kernel_source_branch! mismatch" unless toolbox.verify_kernel_source_branch! == "master"
+  branches = toolbox.verify_branches!
+  raise "verify_branches! mismatch" unless branches == ["master", "master"]
 
   # Run backport_todo when there are no commits left
   cli.backport_todo(upstream_ref: "HEAD", base_ref: "HEAD", filter: KernelWork::CommitFilter.new)

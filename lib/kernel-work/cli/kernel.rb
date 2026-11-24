@@ -304,8 +304,7 @@ module KernelWork
                     raise MissingArgumentError.new("No SHA1 or bug provided")
                 end
 
-                linux.branch
-                kernel_source.branch
+                toolbox.verify_branches!
 
                 opts[:commits] = commits
                 commits_to_backport = commits.dup
@@ -346,7 +345,7 @@ module KernelWork
             # @return [void]
             def deploy(opts)
                 build_opts = BuildOpts.from_opts(opts)
-                current_branch = linux.branch
+                current_branch = toolbox.verify_linux_branch!
                 target_opts = kernel_deployer.resolve_target(opts[:target], current_branch, force: opts[:force])
                 target_opts.dracut = opts[:dracut] unless opts[:dracut].nil?
                 target_opts.update_grub = opts[:grub] unless opts[:grub].nil?
@@ -371,7 +370,7 @@ module KernelWork
             # @param _opts [Hash] Options hash
             # @return [void]
             def diffpaths(_opts)
-                paths = linux.diffpaths(linux.branch)
+                paths = linux.diffpaths(toolbox.verify_linux_branch!)
                 paths.each { |p| puts p }
             end
 
@@ -379,7 +378,7 @@ module KernelWork
             # @param opts [Hash] Options hash
             # @return [void]
             def kabi_check(opts)
-                linux.branch
+                toolbox.verify_linux_branch!
                 linux.kabi_check(
                     arch: opts[:arch],
                     kernel_source: kernel_source
@@ -425,8 +424,8 @@ module KernelWork
             # @param opts [Hash] Options hash
             # @return [void]
             def git_fixes(opts)
-                linux.branch
-                commits = linux.fetch_git_fixes(subtree: opts[:git_fixes_subtree], branch: linux.branch)
+                branch = toolbox.verify_linux_branch!
+                commits = linux.fetch_git_fixes(subtree: opts[:git_fixes_subtree], branch: branch)
 
                 if commits.empty?
                     log(:INFO, "Great job. Nothing to do here")

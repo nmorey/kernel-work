@@ -30,3 +30,10 @@ _Avoid_: Deployment service, installer script, installer
 The domain module that parses heterogeneous commit, CVE, Bugzilla, and file references into ordered Commit entities.
 _Avoid_: Commit parser, ref locator, SHA resolver
 
+### Environment & Coordination
+
+**Toolbox**:
+The coordinator module that encapsulates repository paths, on-demand branch validation, and collaborator lifecycle (Linux, KernelSource, Workflow, Deployer, CommitResolver, CveTracker, BugzillaClient).
+_Avoid_: Context, service container, environment manager
+
+

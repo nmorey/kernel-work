@@ -89,14 +89,24 @@ module TestHelper
       KernelWork.instance_variable_set(:@config, mock_config)
 
       linux = KernelWork::Linux.new(linux_dir)
+      linux.instance_variable_set(:@branch, "master")
       kernel_source = KernelWork::KernelSource.new(kernel_source_dir)
+      kernel_source.instance_variable_set(:@branch, "master")
       kernel_source.define_singleton_method(:run_suse_add_cves) do |_file_path|
         # In test environments, suse-add-cves is not available; default to no-op
       end
       workflow = KernelWork::Workflow.new(linux: linux, kernel_source: kernel_source)
+      toolbox = KernelWork::Toolbox.new(
+        linux_path: linux_dir,
+        kernel_source_path: kernel_source_dir,
+        linux: linux,
+        kernel_source: kernel_source,
+        workflow: workflow
+      )
 
       begin
         yield({
+          toolbox: toolbox,
           linux: linux,
           kernel_source: kernel_source,
           workflow: workflow,
