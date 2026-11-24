@@ -11,12 +11,18 @@ module KernelWork
         #   @return [KernelSource] SUSE kernel-source repository model
         attr_reader :kernel_source
 
+        # @!attribute [r] lore_series_resolver
+        #   @return [LoreSeriesResolver]
+        attr_reader :lore_series_resolver
+
         # Initialize a new Workflow service
         # @param linux [Linux] Upstream Linux repository model
         # @param kernel_source [KernelSource] SUSE kernel-source repository model
-        def initialize(linux:, kernel_source:)
+        # @param lore_series_resolver [LoreSeriesResolver, nil] Optional series resolver
+        def initialize(linux:, kernel_source:, lore_series_resolver: nil)
             @linux = linux
             @kernel_source = kernel_source
+            @lore_series_resolver = lore_series_resolver || LoreSeriesResolver.new(linux: @linux)
         end
 
         # Check if the commit exists in our branch (in base Linux history or backported to SUSE patch set)
@@ -217,7 +223,7 @@ module KernelWork
                 end
             end
 
-            series = commit.patch_series
+            series = @lore_series_resolver.resolve(commit)
             if !series.empty?
                 log(:INFO, "Patch is part of a series:")
                 series.each do |series_commit|

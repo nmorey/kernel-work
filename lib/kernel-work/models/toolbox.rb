@@ -20,6 +20,8 @@ module KernelWork
         attr_writer :bugzilla
         # @!attribute [w] cve_coordinator
         attr_writer :cve_coordinator
+        # @!attribute [w] lore_series_resolver
+        attr_writer :lore_series_resolver
 
         # @!attribute [r] linux_path
         #   @return [String, nil]
@@ -73,7 +75,13 @@ module KernelWork
         # Access the Workflow orchestration service lazily
         # @return [Workflow]
         def workflow
-            @workflow ||= Workflow.new(linux: linux, kernel_source: kernel_source)
+            @workflow ||= Workflow.new(linux: linux, kernel_source: kernel_source, lore_series_resolver: lore_series_resolver)
+        end
+
+        # Access the LoreSeriesResolver domain model lazily
+        # @return [LoreSeriesResolver]
+        def lore_series_resolver
+            @lore_series_resolver ||= LoreSeriesResolver.new(linux: linux)
         end
 
         # Access the KernelDeployer domain model lazily

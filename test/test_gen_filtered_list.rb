@@ -220,7 +220,7 @@ else
   failures += 1
 end
 
-# Test Case 10: Commit#lore_links tag parsing
+# Test Case 10: LoreSeriesResolver.lore_links tag parsing
 test_commit_link = KernelWork::TestCommit.new("link-sha")
 test_commit_link.commit_message = <<~MSG
   Subject line
@@ -231,7 +231,7 @@ test_commit_link.commit_message = <<~MSG
   Link: https://github.com/torvalds/linux/commit/1234
 MSG
 
-links = test_commit_link.lore_links()
+links = KernelWork::LoreSeriesResolver.lore_links(test_commit_link)
 expected_links = [
   "https://patch.msgid.link/20260713-restrack-uaf-fix-resub-v2-1-bbe8bb270d51@nvidia.com",
   "https://lore.kernel.org/r/abc-123@example.com"
@@ -245,11 +245,11 @@ else
   failures += 1
 end
 
-# Test Case 11: Commit.parse_series_html from local fixture file
+# Test Case 11: LoreSeriesResolver.parse_series_html from local fixture file
 fixture_path = File.join(File.dirname(__FILE__), "fixtures", "patch_series.html")
 if File.exist?(fixture_path)
   html_content = File.read(fixture_path)
-  series_entries = KernelWork::Commit.parse_series_html(html_content)
+  series_entries = KernelWork::LoreSeriesResolver.parse_series_html(html_content)
   expected_series = [
     "RDMA/core: Add rdma_restrack_begin/abort/commit_del() operations",
     "RDMA/core: Fix use after free in ib_query_qp()",
@@ -326,24 +326,10 @@ else
   failures += 1
 end
 
-# Test Case 13: Commit#patch_series resolution, debug logging, omission of unmerged, and cross-attachment caching
+# Test Case 13: LoreSeriesResolver resolution, debug logging, omission of unmerged, and cross-attachment caching
 if File.exist?(fixture_path)
   html_fixture = File.read(fixture_path)
-  # Hook Open3.capture3 to supply fixture HTML
-  module Open3
-    class << self
-      alias_method :orig_capture3_t13, :capture3
-      attr_accessor :t13_html
-      def capture3(*cmd)
-        if cmd.first == "curl"
-          status = Struct.new(:success?).new(true)
-          return [@t13_html, "", status]
-        end
-        orig_capture3_t13(*cmd)
-      end
-    end
-  end
-  Open3.t13_html = html_fixture
+  resolver = KernelWork::LoreSeriesResolver.new(http_client: ->(_url) { html_fixture })
 
   test_c1 = KernelWork::TestSeriesCommit.new("8d186210677c0322db886973bcec9aa4d21b51cd",
     :subject => "RDMA/core: Add rdma_restrack_begin/abort/commit_del() operations",
@@ -359,10 +345,7 @@ if File.exist?(fixture_path)
   test_c1.git_mocks["--format=\"%H %s\" -n 50"] = "88244ecc71cc0b3ed200f5ef7ddea6686adfd730 rdma/core: fix potential use after free in ib_destroy_srq_user()\n"
   # Patches 5, 6, 7, 8 will fail to resolve (unmerged/unfound)
 
-  resolved_series = test_c1.patch_series()
-
-  # Restore Open3.capture3
-  Open3.singleton_class.send(:alias_method, :capture3, :orig_capture3_t13)
+  resolved_series = resolver.resolve(test_c1)
 
   t13_ok = true
   # 1. resolved_series must have 4 commits (patch 1 self, patch 2 msgid, patch 3 subject, patch 4 neighborhood)
@@ -386,9 +369,9 @@ if File.exist?(fixture_path)
   t13_ok &&= (resolved_series[1].series.object_id == resolved_series.object_id)
   t13_ok &&= (resolved_series[2].series.object_id == resolved_series.object_id)
 
-  # 5. Subsequent call to patch_series uses cache without re-running Git
+  # 5. Subsequent call to resolve uses cache without re-running Git
   call_count_before = test_c1.git_calls.length
-  cached_result = test_c1.patch_series()
+  cached_result = resolver.resolve(test_c1)
   t13_ok &&= (test_c1.git_calls.length == call_count_before)
   t13_ok &&= (cached_result.object_id == resolved_series.object_id)
 

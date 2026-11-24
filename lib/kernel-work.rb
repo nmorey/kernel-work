@@ -25,6 +25,7 @@ require_relative 'kernel-work/models/workflow'
 require_relative 'kernel-work/models/target_opts'
 require_relative 'kernel-work/models/kernel_deployer'
 require_relative 'kernel-work/models/commit_resolver'
+require_relative 'kernel-work/models/lore_series_resolver'
 require_relative 'kernel-work/models/toolbox'
 
 ###

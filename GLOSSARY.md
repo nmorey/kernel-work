@@ -42,5 +42,12 @@ _Avoid_: Context, service container, environment manager
 The domain module that coordinates Bugzilla synchronization, comment parsing, cache reconciliation, branch state machines, and resolved-bug purging.
 _Avoid_: CveService, CveManager, BugzillaSyncer
 
+### Patch Series Discovery
+
+**LoreSeriesResolver**:
+The domain module that discovers and resolves multi-patch series by scraping public-inbox archives (lore.kernel.org / patch.msgid.link) and matching sibling patches in Git history.
+_Avoid_: Series scraper, lore fetcher, patch series finder
+
+
 
 
