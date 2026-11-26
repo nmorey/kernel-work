@@ -237,7 +237,8 @@ module KernelWork
         # @return [void]
         def blacklist(bug_id, ref, branch)
             cve = tracker.read_id(bug_id)
-            cve.blacklist(branch, ref)
+            ks = kernel_source
+            ks.runSystem("./scripts/cve_tools/blacklist-cve add #{cve.cve} #{branch} '#{ref}'") if ks
             set_status(cve, branch, KernelWork::CVE::STATE_BLACKLISTED)
         end
 
@@ -255,6 +256,7 @@ module KernelWork
             if cve_or_id.is_a?(CVE)
                 cve_or_id.branches[branch.to_sym] = norm_status
             end
+            log(:INFO, "Successfully updated status of Bug ##{bug_id} to '#{CVE.colour(norm_status)}'.")
             cve
         end
 

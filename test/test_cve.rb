@@ -1933,6 +1933,90 @@ begin
 end
 
 
+# --- Test Case 18: CveCoordinator status logging and refresh ---
+Dir.mktmpdir("test_cve_coordinator_logging") do |tmpdir|
+  test_18_passed = true
+
+  tracker = KernelWork::CveTracker.create({ tracker_type: "local", data_repo: tmpdir })
+  tracker.write_bug("55555", {
+    bug_id: "55555",
+    cve: "CVE-2026-55555",
+    summary: "Test bug for coordinator",
+    fix_sha: "abcd1111",
+    branches: { "SLE15-SP7": KernelWork::CVE::STATE_TODO }
+  })
+
+  logged_messages = []
+  coordinator = KernelWork::CveCoordinator.new(tracker: tracker)
+  coordinator.define_singleton_method(:log) do |lvl, msg|
+    logged_messages << { level: lvl, msg: msg }
+  end
+
+  # 1. Test set_status logs INFO message
+  cve_obj = tracker.read_bug("55555")
+  coordinator.set_status(cve_obj, "SLE15-SP7", KernelWork::CVE::STATE_APPLIED)
+
+  expected_applied_colored = KernelWork::CVE.colour(KernelWork::CVE::STATE_APPLIED)
+  expected_log = "Successfully updated status of Bug #55555 to '#{expected_applied_colored}'."
+
+  unless logged_messages.any? { |l| l[:level] == :INFO && l[:msg] == expected_log }
+    puts "  18a (set_status did not log INFO status update message) FAILED: Got #{logged_messages.inspect}"
+    test_18_passed = false
+  end
+
+  # Check in-memory CVE was updated
+  if cve_obj.get_status("SLE15-SP7") != KernelWork::CVE::STATE_APPLIED
+    puts "  18b (in-memory CVE branch status was not updated) FAILED"
+    test_18_passed = false
+  end
+
+  # 2. Test refresh logs status changes but does not log when unchanged
+  mock_ks = Object.new
+  mock_ks.define_singleton_method(:branch) { "SLE15-SP7" }
+  mock_ks.define_singleton_method(:unpushed_commits_cmd) { "log-unpushed" }
+  mock_ks.define_singleton_method(:unmerged_commits_cmd) { "log-unmerged" }
+  mock_ks.define_singleton_method(:runGit) do |cmd|
+    case cmd
+    when "log-unpushed" then ""
+    when "log-unmerged" then "suse_sha_merged\n"
+    else ""
+    end
+  end
+  mock_ks.define_singleton_method(:get_suse_commit) do |sha|
+    sha == "abcd1111" ? "suse_sha_merged" : nil
+  end
+
+  coordinator.kernel_source = mock_ks
+
+  # cve status is currently APPLIED; calculate_state will return PUSHED (in unmerged_commits)
+  logged_messages.clear
+  coordinator.refresh("SLE15-SP7")
+
+  expected_pushed_colored = KernelWork::CVE.colour(KernelWork::CVE::STATE_PUSHED)
+  expected_refresh_log = "Successfully updated status of Bug #55555 to '#{expected_pushed_colored}'."
+
+  unless logged_messages.any? { |l| l[:level] == :INFO && l[:msg] == expected_refresh_log }
+    puts "  18c (refresh did not log INFO status update on state transition) FAILED: Got #{logged_messages.inspect}"
+    test_18_passed = false
+  end
+
+  # Refresh again without state changes: should not log status update
+  logged_messages.clear
+  coordinator.refresh("SLE15-SP7")
+
+  if logged_messages.any? { |l| l[:msg].include?("Successfully updated status of Bug #55555") }
+    puts "  18d (refresh logged status update when state was unchanged) FAILED: Got #{logged_messages.inspect}"
+    test_18_passed = false
+  end
+
+  if test_18_passed
+    puts "Test Case 18 (CveCoordinator Status Logging and Refresh) Passed"
+  else
+    failures += 1
+  end
+end
+
+
 # --- Test Output ---
 if failures == 0
   puts "All CVE tests passed successfully!"
