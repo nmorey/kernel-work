@@ -507,5 +507,29 @@ module KernelWork
             runSystem("#{k_dir}/rpm/kabi.pl --rules #{k_dir}/kabi/severities #{k_dir}/kabi/#{arch_name}/symvers-default #{symvers}")
         end
 
+        # Generate a virtual delta patch between lin_sha and the state after applying patch_path
+        # using an isolated scratch index (zero working tree modification)
+        #
+        # @param lin_sha [String] Base commit SHA in Linux tree
+        # @param patch_path [String] Full path to the new patch file
+        # @return [String] Unified diff output representing the delta
+        # @raise [PatchRefreshError] If applying the patch in the scratch index fails
+        def generate_scratch_delta(lin_sha, patch_path)
+            tmp_index = run("mktemp").chomp
+            env = "GIT_INDEX_FILE=#{tmp_index}"
+            begin
+                runGit("read-tree #{lin_sha}~1", env: env)
+                begin
+                    runGit("apply --cached #{patch_path}", env: env)
+                rescue StandardError => e
+                    raise PatchRefreshError.new("Failed to apply #{patch_path} to scratch index at #{lin_sha}~1: #{e.message}")
+                end
+                new_tree = runGit("write-tree", env: env).chomp
+                runGit("diff #{lin_sha} #{new_tree}")
+            ensure
+                run("rm -f #{tmp_index}")
+            end
+        end
+
     end
 end

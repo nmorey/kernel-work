@@ -54,8 +54,9 @@ module KernelWork
         end
 
         # Reset Linux git branch and reapply all unmerged/refreshed patches from kernel-source
+        # @param no_cache [Boolean] Force recomputation of virtual delta patches without using cached git-notes
         # @return [Integer] Exit code
-        def apply_pending_patches
+        def apply_pending_patches(no_cache: false)
             @linux.runGit("am --abort", catch_err: true)
             @linux.runGitInteractive("reset --hard #{KernelWork.config.linux.remote}/#{@linux.branch}")
 
@@ -68,15 +69,125 @@ module KernelWork
                 return 0
             end
 
-            am_list = []
+            # --- Planning Phase ---
+            revert_actions = []
+            planned_actions = []
+
             patches.each do |p|
-                if p =~ /^-([a-f0-9]+)$/
-                    @linux.runGitInteractive("revert --no-edit #{$1}")
+                if p.refreshed? && p.lin_sha && !p.lin_sha.empty?
+                    cached_delta = nil
+                    if !no_cache && p.new_blob_sha && !p.new_blob_sha.empty?
+                        cached_delta = @kernel_source.get_refresh_note(p.new_blob_sha)
+                    end
+
+                    if cached_delta
+                        log(:INFO, "Using cached delta for #{p.pname}")
+                        p.type = :delta
+                        p.delta_content = cached_delta
+                        planned_actions << p
+                        next
+                    end
+
+                    revert_clean = false
+                    begin
+                        @linux.runGit("revert --no-commit #{p.lin_sha}")
+                        revert_clean = true
+                    rescue StandardError
+                        revert_clean = false
+                    ensure
+                        @linux.runGit("revert --abort", catch_err: true)
+                    end
+
+                    if revert_clean
+                        log(:INFO, "Revert of #{p.lin_sha[0..11]} succeeds; using revert-and-reapply for #{p.pname}")
+                        revert_actions << PendingPatch.new(type: :revert, lin_sha: p.lin_sha, pname: p.pname)
+                        p.type = :apply
+                        planned_actions << p
+                    else
+                        log(:INFO, "Revert of #{p.lin_sha[0..11]} failed/conflicted; generating virtual delta patch for #{p.pname}")
+                        p.type = :delta
+
+                        log(:INFO, "Computing scratch delta for #{p.pname}...")
+                        delta = @linux.generate_scratch_delta(p.lin_sha, p.patch_path)
+                        p.delta_content = delta
+                        if p.new_blob_sha && !p.new_blob_sha.empty?
+                            note_content = delta.strip.empty? ? "# EMPTY_DELTA" : delta
+                            @kernel_source.set_refresh_note(p.new_blob_sha, note_content)
+                        end
+                        planned_actions << p
+                    end
                 else
-                    am_list << p
+                    p.type = :apply
+                    planned_actions << p
                 end
             end
-            @linux.runGitInteractive("am #{am_list.join(' ')}") if !am_list.empty?
+
+            execution_list = revert_actions + planned_actions
+
+            # --- Execution Phase ---
+            am_list = []
+            flush_am = lambda do
+                if !am_list.empty?
+                    @linux.runGitInteractive("am #{am_list.join(' ')}")
+                    am_list.clear
+                end
+            end
+
+            execution_list.each do |action|
+                case action.type
+                when :revert
+                    flush_am.call
+                    @linux.runGitInteractive("revert --no-edit #{action.lin_sha}")
+                when :apply
+                    am_list << action.patch_path
+                when :delta
+                    flush_am.call
+                    if action.empty_delta?
+                        log(:INFO, "Patch #{action.pname} has empty delta (references only); skipping")
+                        next
+                    end
+
+                    log(:INFO, "Applying virtual delta patch for #{action.pname}")
+                    tmp_delta = @linux.run("mktemp").chomp
+                    begin
+                        File.write(tmp_delta, "#{action.delta_content}\n")
+                        res = @linux.runGitInteractive("apply -3 #{tmp_delta}", catch_err: true)
+                        unless res
+                            raise DeltaApplyError.new("Failed to apply delta patch for #{action.pname} on #{@linux.branch}")
+                        end
+
+                        subj = action.pname
+                        if File.exist?(action.patch_path.to_s)
+                            File.foreach(action.patch_path) do |line|
+                                if line =~ /^Subject:\s*(?:\[[^\]]*\]\s*)?(.*)$/
+                                    subj = $1.strip
+                                    break
+                                end
+                            end
+                        end
+
+                        commit_msg_file = @linux.run("mktemp").chomp
+                        begin
+                            File.open(commit_msg_file, "w") do |f|
+                                f.puts "Refresh: #{subj}"
+                                f.puts ""
+                                f.puts "Refresh #{action.pname} to match kernel-source #{action.kern_sha}"
+                                f.puts ""
+                                f.puts "Original-commit: #{action.lin_sha}" if action.lin_sha && !action.lin_sha.empty?
+                                f.puts "suse-commit: #{action.kern_sha}" if action.kern_sha && !action.kern_sha.empty?
+                            end
+                            @linux.runGitInteractive("add -u")
+                            @linux.runGitInteractive("commit -F #{commit_msg_file}")
+                        ensure
+                            @linux.run("rm -f #{commit_msg_file}")
+                        end
+                    ensure
+                        @linux.run("rm -f #{tmp_delta}")
+                    end
+                end
+            end
+            flush_am.call
+
             0
         end
 

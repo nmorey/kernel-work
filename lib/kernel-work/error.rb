@@ -290,4 +290,22 @@ module KernelWork
     # Backward compatibility alias for InstallExecutionError
     DeployExecutionError = InstallExecutionError
 
+    # Exception raised when refreshing a patch fails in scratch index
+    class PatchRefreshError < KernelWorkError
+        # Initialize a new PatchRefreshError
+        # @param msg [String] Error message
+        def initialize(msg="Failed to refresh patch in scratch tree")
+            super(msg)
+        end
+    end
+
+    # Exception raised when applying a delta patch fails
+    class DeltaApplyError < KernelWorkError
+        # Initialize a new DeltaApplyError
+        # @param msg [String] Error message
+        def initialize(msg="Failed to apply delta patch")
+            super(msg)
+        end
+    end
+
 end

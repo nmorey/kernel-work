@@ -35,6 +35,7 @@ task :test do
   sh "ruby test/test_workflow.rb"
   sh "ruby test/test_cli.rb"
   sh "ruby test/test_kernel_deployer.rb"
+  sh "ruby test/test_apply_pending.rb"
 end
 
 task :test_docker do

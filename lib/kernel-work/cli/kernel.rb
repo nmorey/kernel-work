@@ -78,6 +78,7 @@ module KernelWork
                 opts[:file] = nil
                 opts[:ref] = nil
                 opts[:yn_default] = nil
+                opts[:no_cache] = false
 
                 # Initialize build options defaults
                 opts[:build_opts] = BuildOpts.new
@@ -174,6 +175,8 @@ module KernelWork
                     opts_parser.on("--dry-run", "Show commands without executing.") { |_val| opts[:dry_run] = true }
                     BuildOpts.add_options(opts_parser, opts, with_build: false,
                                           with_compiler: true, with_subset: true)
+                when :apply_pending
+                    opts_parser.on("--no-cache", "Force recomputation of virtual delta patches without using cached git-notes.") { |_val| opts[:no_cache] = true }
                 end
             end
 
@@ -288,10 +291,10 @@ module KernelWork
             end
 
             # Apply pending patches action
-            # @param _opts [Hash] Options hash
+            # @param opts [Hash] Options hash
             # @return [void]
-            def apply_pending(_opts)
-                workflow.apply_pending_patches
+            def apply_pending(opts)
+                workflow.apply_pending_patches(no_cache: opts[:no_cache] == true)
             end
 
             # SCP (cherry-pick and extract) action

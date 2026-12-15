@@ -217,39 +217,46 @@ module KernelWork
         # @param sha_resolver [#call, nil] Optional resolver mapping suse commit SHA to linux git commit SHA
         # @yieldparam kern_sha [String] Kernel-source commit SHA
         # @yieldreturn [String, nil] Linux git commit SHA
-        # @return [Array<String>] List of patch paths or revert commands
+        REFRESH_NOTES_REF = "refs/notes/kernel-work/refreshes"
+
+        # @param sha_resolver [Proc, nil] Optional resolver for Linux commit SHA from kernel-source SHA
+        # @return [Array<PendingPatch>] List of ordered PendingPatch objects
         def gen_ordered_patchlist(sha_resolver = nil, &block)
             up_ref = base()
             patch_order = []
-            to_do_list = []
             f = File.open("#{@path}/series.conf", "r")
             f.each do |l|
-                next if l !~ /^[ \t]+(patches.*)/
-                patch_order << $1
+                next if l !~ /^[ \t]*(patches\S*)/
+                patch_order << $1.strip
             end
             f.close
 
             new_patches = runGit("diff \"#{up_ref}\"..HEAD -- series.conf").
                           split("\n").grep(/^\+[^+]/).grep_v(/^\+\s*#/).compact.map do |l|
-                patch = l.split(/[ \t]/)[1]
-                to_do_list[patch_order.index(patch)] = "#{@path}/#{patch}"
-                patch
+                l.sub(/^\+/, '').strip.split(/[ \t]/)[0]
             end
 
             all_patches = runGit("diff \"#{up_ref}\"..HEAD --name-only").
                           split("\n").grep(/patches/).compact
             refreshed_patches = all_patches - new_patches
 
-            # Queue refreshed patches to be reapplied at the right moment
-            refreshed_patches.each do |p|
-                next if patch_order.index(p).nil?
+            pending_list = []
 
-                to_do_list[patch_order.index(p)] = "#{@path}/#{p}"
+            new_patches.each do |patch|
+                idx = patch_order.index(patch)
+                next if idx.nil?
+                pending_list << PendingPatch.new(
+                    type: :new,
+                    pname: patch,
+                    patch_path: "#{@path}/#{patch}",
+                    order_index: idx
+                )
             end
-            to_do_list.compact!
 
-            # Start the list by reverting the refreshed patches
             refreshed_patches.each do |p|
+                idx = patch_order.index(p)
+                next if idx.nil?
+
                 kern_sha = runGit("log -n1 --diff-filter=A --format='%H' -- #{p}").chomp
                 lin_sha = if block_given?
                               yield(kern_sha)
@@ -259,13 +266,58 @@ module KernelWork
                               nil
                           end
 
-                if lin_sha && !lin_sha.empty?
-                    to_do_list.insert(0, "-#{lin_sha}")
-                else
+                if lin_sha.nil? || lin_sha.empty?
                     log(:WARNING, "Patch #{p} was edited but no matching commit found in linux tree")
                 end
+
+                old_blob = runGit("rev-parse \"#{up_ref}:#{p}\"", catch_err: true, silent_err: true).chomp
+                old_blob = nil if old_blob.empty?
+
+                new_blob = runGit("rev-parse \"HEAD:#{p}\"", catch_err: true, silent_err: true).chomp
+                if new_blob.empty?
+                    new_blob = runGit("hash-object \"#{@path}/#{p}\"", catch_err: true, silent_err: true).chomp
+                end
+                new_blob = nil if new_blob.empty?
+
+                pending_list << PendingPatch.new(
+                    type: :refreshed,
+                    pname: p,
+                    patch_path: "#{@path}/#{p}",
+                    order_index: idx,
+                    lin_sha: lin_sha,
+                    kern_sha: kern_sha,
+                    old_blob_sha: old_blob,
+                    new_blob_sha: new_blob
+                )
             end
-            to_do_list
+
+            pending_list.sort_by!(&:order_index)
+            pending_list
+        end
+
+        # Get cached refresh delta from git-notes for a given blob SHA
+        # @param blob_sha [String] Blob SHA in kernel-source
+        # @return [String, nil] Delta patch content or nil if not found
+        def get_refresh_note(blob_sha)
+            return nil if blob_sha.nil? || blob_sha.empty?
+            res = runGit("notes --ref=#{REFRESH_NOTES_REF} show #{blob_sha}", catch_err: true, silent_err: true)
+            return nil if res.nil? || res.empty?
+            res
+        end
+
+        # Save refresh delta into git-notes for a given blob SHA
+        # @param blob_sha [String] Blob SHA in kernel-source
+        # @param content [String] Delta patch content (or # EMPTY_DELTA)
+        # @return [void]
+        def set_refresh_note(blob_sha, content)
+            return if blob_sha.nil? || blob_sha.empty?
+            tmp_note = run("mktemp").chomp
+            begin
+                File.write(tmp_note, content)
+                runGit("notes --ref=#{REFRESH_NOTES_REF} add -f -F #{tmp_note} #{blob_sha}")
+            ensure
+                run("rm -f #{tmp_note}")
+            end
         end
 
         # Extract a single patch into kernel-source
