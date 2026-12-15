@@ -10,7 +10,9 @@ module KernelWork
         # Initialize a new CommitResolver instance
         # @param linux [Linux, String, nil] Linux model object or repository path
         # @param tracker [CveTracker, nil] CVE tracking database instance
-        def initialize(linux: nil, tracker: nil)
+        # @param series_resolver [LoreSeriesResolver, nil] Lore series resolver instance
+        def initialize(linux: nil, tracker: nil, series_resolver: nil)
+            @linux = linux if linux.respond_to?(:path)
             @linux_path = if linux.respond_to?(:path)
                               linux.path
                           elsif linux.is_a?(String)
@@ -19,6 +21,7 @@ module KernelWork
                               KernelWork.config.linux_git
                           end
             @tracker = tracker
+            @series_resolver = series_resolver
         end
 
         # Access the CVE tracker lazily if not explicitly injected
@@ -27,24 +30,40 @@ module KernelWork
             @tracker ||= (CveTracker.create(KernelWork.config.cve.to_h) rescue nil)
         end
 
+        # Access the Lore series resolver lazily if not explicitly injected
+        # @return [LoreSeriesResolver]
+        def series_resolver
+            @series_resolver ||= LoreSeriesResolver.new(linux: @linux || @linux_path)
+        end
+
         # Class-level convenience resolution
         # @param entries [Array, Object] References to resolve
         # @param linux [Linux, String, nil] Linux repository or path
         # @param tracker [CveTracker, nil] CVE tracker
         # @param file [String, nil] Optional file path
+        # @param series_resolver [LoreSeriesResolver, nil] Lore series resolver
+        # @param series_resolve [Boolean] Resolve patch series information
+        # @param series_expand [Boolean] Expand commits into full series
         # @return [Array<Commit>] List of resolved Commit objects
-        def self.resolve(entries, linux: nil, tracker: nil, file: nil)
-            new(linux: linux, tracker: tracker).resolve(entries, file: file)
+        def self.resolve(entries, linux: nil, tracker: nil, file: nil, series_resolver: nil, series_resolve: false, series_expand: false)
+            new(linux: linux, tracker: tracker, series_resolver: series_resolver).resolve(
+                entries,
+                file: file,
+                series_resolve: series_resolve,
+                series_expand: series_expand
+            )
         end
 
         # Resolve commit, bug, and file references into an array of Commit objects
         # @param entries [Array, Object, nil] Mixed reference inputs
         # @param file [String, nil] Optional path to file containing references
+        # @param series_resolve [Boolean] Resolve patch series information from Lore
+        # @param series_expand [Boolean] Expand commits into full patch series
         # @return [Array<Commit>] Ordered list of resolved Commit objects
         # @raise [FileNotFoundError] If a specified file does not exist
         # @raise [BugNotFoundError] If a bug ID or CVE is unknown
         # @raise [FixShaNotFoundError] If a bug or CVE lacks a fix SHA
-        def resolve(entries, file: nil)
+        def resolve(entries, file: nil, series_resolve: false, series_expand: false)
             items = []
             if entries.is_a?(Array)
                 items.concat(entries)
@@ -76,6 +95,21 @@ module KernelWork
                     c = resolve_string(entry)
                     resolved << c if c
                 end
+            end
+
+            if series_resolve || series_expand
+                resolver = series_resolver
+                expanded = []
+                resolved.each do |commit|
+                    series = resolver ? resolver.resolve(commit) : []
+                    commit.series = series
+                    if series_expand && series && !series.empty?
+                        expanded.concat(series)
+                    else
+                        expanded << commit
+                    end
+                end
+                resolved = expanded.uniq
             end
 
             resolved

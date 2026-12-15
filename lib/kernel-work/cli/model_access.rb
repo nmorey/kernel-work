@@ -67,6 +67,12 @@ module KernelWork
                 toolbox.cve_coordinator = val
             end
 
+            # Set the LoreSeriesResolver domain model instance
+            # @param val [LoreSeriesResolver] LoreSeriesResolver instance
+            def lore_series_resolver=(val)
+                toolbox.lore_series_resolver = val
+            end
+
             # Access the Linux domain model lazily
             # @return [Linux]
             def linux
@@ -113,6 +119,12 @@ module KernelWork
             # @return [CveCoordinator]
             def cve_coordinator
                 toolbox.cve_coordinator
+            end
+
+            # Access the LoreSeriesResolver domain model lazily
+            # @return [LoreSeriesResolver]
+            def lore_series_resolver
+                toolbox.lore_series_resolver
             end
         end
     end

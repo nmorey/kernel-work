@@ -245,6 +245,9 @@ The cornerstone command of the tool is `scp` (Secure Cherry Pick). It automates 
 # Backport a single commit
 kernel scp -c <upstream-SHA1>
 
+# Backport a whole patch series from lore (even if the given SHA is already applied)
+kernel scp --series -c <upstream-SHA1>
+
 # Backport multiple commits listed in a text file (one SHA per line)
 kernel scp -f <file-containing-SHAs>
 

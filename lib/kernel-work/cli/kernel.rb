@@ -130,6 +130,7 @@ module KernelWork
                 when :fix_ref
                     opts_parser.on("-r", "--ref <ref>", String, "Bug reference.") { |val| opts[:ref] = val }
                 when :scp
+                    opts_parser.on("-s", "--series", "Fetch and expand the full patch series from lore.") { |_val| opts[:series] = true }
                     BuildOpts.add_options(opts_parser, opts, with_build: true, with_compiler: false)
                 when :backport_todo
                     CommitFilter.add_options(opts_parser, opts)
@@ -457,7 +458,12 @@ module KernelWork
             # @param opts [Hash] Options hash containing :commits and/or :file
             # @return [Array<Commit>] List of resolved Commit objects
             def resolve_commits(opts)
-                commit_resolver.resolve(opts[:commits], file: opts[:file])
+                commit_resolver.resolve(
+                    opts[:commits],
+                    file: opts[:file],
+                    series_resolve: !!(opts[:series] || opts[:series_resolve]),
+                    series_expand: !!(opts[:series] || opts[:series_expand])
+                )
             end
 
             # Save unhandled SCP commits back to a file if requested

@@ -93,7 +93,11 @@ module KernelWork
         # Access the CommitResolver domain model lazily
         # @return [CommitResolver]
         def commit_resolver
-            @commit_resolver ||= CommitResolver.new(linux: linux, tracker: cve_tracker)
+            @commit_resolver ||= CommitResolver.new(
+                linux: linux,
+                tracker: cve_tracker,
+                series_resolver: lore_series_resolver
+            )
         end
 
         # Access the CVE tracker domain model lazily

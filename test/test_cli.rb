@@ -374,14 +374,21 @@ end
 parser = OptionParser.new
 opts = {}
 KernelWork::CLI::Kernel.set_opts(:scp, parser, opts)
-parser.parse(["-c", "sha1", "-b", "12345", "-c", "sha2", "-b", "CVE-2026-9999"])
+parser.parse(["-s", "-c", "sha1", "-b", "12345", "-c", "sha2", "-b", "CVE-2026-9999"])
 
+raise "-s should set opts[:series] = true" unless opts[:series] == true
 raise "Option ordering not preserved" unless opts[:commits] == [
   { type: :sha, value: "sha1" },
   { type: :bug, value: "12345" },
   { type: :sha, value: "sha2" },
   { type: :bug, value: "CVE-2026-9999" }
 ]
+
+long_parser = OptionParser.new
+long_opts = {}
+KernelWork::CLI::Kernel.set_opts(:scp, long_parser, long_opts)
+long_parser.parse(["--series", "-c", "sha1"])
+raise "--series should set opts[:series] = true" unless long_opts[:series] == true
 
 extract_parser = OptionParser.new
 extract_opts = {}
@@ -533,5 +540,83 @@ TestHelper.with_test_repos do |env|
 end
 
 puts "Test Case 7 (CLI::Kernel option ordering and commit resolution) Passed"
+
+# Test Case 8: CommitResolver and CLI::Kernel series resolution and expansion
+TestHelper.with_test_repos do |env|
+  linux = env[:linux]
+  ks = env[:kernel_source]
+
+  c1 = KernelWork::Commit.new("1111111111111111111111111111111111111111", path: linux.path)
+  c2 = KernelWork::Commit.new("2222222222222222222222222222222222222222", path: linux.path)
+  c3 = KernelWork::Commit.new("3333333333333333333333333333333333333333", path: linux.path)
+  c4_standalone = KernelWork::Commit.new("4444444444444444444444444444444444444444", path: linux.path)
+
+  # Mock series resolver
+  mock_series_resolver = Object.new
+  mock_series_resolver.define_singleton_method(:resolve) do |commit|
+    case commit.sha
+    when c1.sha, c2.sha, c3.sha
+      [c1, c2, c3]
+    else
+      []
+    end
+  end
+
+  resolver = KernelWork::CommitResolver.new(linux: linux, series_resolver: mock_series_resolver)
+
+  # 1. Default (series_resolve: false, series_expand: false) - Lore is not queried, commit kept as-is
+  res_default = resolver.resolve(["1111111111111111111111111111111111111111"])
+  raise "Default should return 1 commit" unless res_default.length == 1
+  raise "Default commit series should be nil" unless res_default[0].series.nil?
+
+  # 2. series_resolve: true, series_expand: false - series attribute populated, list not expanded
+  res_resolved_only = resolver.resolve(
+    ["1111111111111111111111111111111111111111", "4444444444444444444444444444444444444444"],
+    series_resolve: true,
+    series_expand: false
+  )
+  raise "Resolved-only should return 2 commits" unless res_resolved_only.length == 2
+  raise "Resolved-only commit 0 series should have 3 items" unless res_resolved_only[0].series == [c1, c2, c3]
+  raise "Resolved-only commit 1 series should be empty" unless res_resolved_only[1].series == []
+
+  # 3. series_expand: true - expands series and deduplicates
+  res_expanded = resolver.resolve(
+    [
+      "2222222222222222222222222222222222222222", # Part of series [c1, c2, c3]
+      "1111111111111111111111111111111111111111", # Also part of series [c1, c2, c3] -> should deduplicate
+      "4444444444444444444444444444444444444444"  # Standalone commit with no series
+    ],
+    series_expand: true
+  )
+  raise "Expanded count mismatch (expected 4: c1, c2, c3, c4)" unless res_expanded.length == 4
+  raise "Expanded 0 mismatch" unless res_expanded[0].sha == c1.sha
+  raise "Expanded 1 mismatch" unless res_expanded[1].sha == c2.sha
+  raise "Expanded 2 mismatch" unless res_expanded[2].sha == c3.sha
+  raise "Expanded 3 mismatch" unless res_expanded[3].sha == c4_standalone.sha
+
+  # 4. Test via CLI::Kernel#resolve_commits with opts[:series] = true
+  cli = KernelWork::CLI::Kernel.new
+  cli.linux = linux
+  cli.kernel_source = ks
+  cli.lore_series_resolver = mock_series_resolver
+
+  cli_resolved = cli.send(:resolve_commits, {
+    commits: [{ type: :sha, value: c2.sha }],
+    series: true
+  })
+  raise "CLI resolve_commits with series: true should expand to 3 commits" unless cli_resolved.length == 3
+  raise "CLI expanded commit 0 mismatch" unless cli_resolved[0].sha == c1.sha
+  raise "CLI expanded commit 1 mismatch" unless cli_resolved[1].sha == c2.sha
+  raise "CLI expanded commit 2 mismatch" unless cli_resolved[2].sha == c3.sha
+
+  # CLI resolve_commits without series should not expand
+  cli_resolved_single = cli.send(:resolve_commits, {
+    commits: [{ type: :sha, value: c2.sha }]
+  })
+  raise "CLI resolve_commits without series should keep 1 commit" unless cli_resolved_single.length == 1
+  raise "CLI single commit mismatch" unless cli_resolved_single[0].sha == c2.sha
+end
+
+puts "Test Case 8 (CommitResolver and CLI::Kernel series resolution and expansion) Passed"
 
 puts "All CLI unit tests passed successfully!"
