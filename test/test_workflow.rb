@@ -247,4 +247,31 @@ TestHelper.with_test_repos do |env|
   puts "Test Case 6 (KernelDeployer#deploy dry_run) Passed"
 end
 
+# Test Case 7: has_commit? sees a freshly applied commit even if built from a short SHA
+TestHelper.with_test_repos do |env|
+  ks = env[:kernel_source]
+  wf = env[:workflow]
+  linux_dir = env[:linux_dir]
+
+  TestHelper.run_git(linux_dir, "checkout -b branch_short")
+  File.write(File.join(linux_dir, "f_short.txt"), "short sha\n")
+  TestHelper.run_git(linux_dir, "add f_short.txt")
+  TestHelper.run_git(linux_dir, "commit -m 'Patch short sha'")
+  TestHelper.run_git(linux_dir, "tag v6.4-rc7")
+  full_sha = TestHelper.run_git(linux_dir, "rev-parse HEAD").strip
+  c_short = KernelWork::Commit.new(full_sha[0..11], path: linux_dir)
+  TestHelper.run_git(linux_dir, "checkout master")
+
+  # Load the commit_ids cache before applying, as the series display does
+  ks.commit_ids
+  raise "Commit should not be known yet" if wf.has_commit?(c_short)
+
+  wf.backport_single_commit(c_short, ref: "bsc#666666", yn_default: :yes)
+
+  raise "commit_ids cache must be keyed by full SHA" unless ks.commit_ids[full_sha] == true
+  raise "has_commit? false for a commit just applied from a short SHA" unless wf.has_commit?(c_short)
+
+  puts "Test Case 7 (has_commit? after apply with short SHA) Passed"
+end
+
 puts "All Workflow unit tests passed successfully!"

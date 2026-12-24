@@ -338,7 +338,7 @@ module KernelWork
             commit.patch = patch
 
             insert_and_commit_patch(commit, patch, yn_default: yn_default)
-            @commit_ids[commit.sha] = true if @commit_ids != nil
+            @commit_ids[commit.f_sha] = true if @commit_ids != nil
         end
 
         # Insert the patch into series.conf and commit it to the SUSE repository
