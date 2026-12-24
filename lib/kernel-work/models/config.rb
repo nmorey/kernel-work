@@ -14,6 +14,7 @@ module KernelWork
       linux_git_env_var: "LINUX_GIT",
       kernel_source_dir_env_var: "KERNEL_SOURCE_DIR",
       hyperlinks: true,
+      difftool: "meld",
       linux: {
         build_opts: {
           arch: :x86_64,
@@ -134,7 +135,13 @@ module KernelWork
         @settings[:hyperlinks].nil? ? true : @settings[:hyperlinks]
     end
 
-    attr_writer :linux_git, :kernel_source_dir
+    attr_writer :linux_git, :kernel_source_dir, :difftool
+
+    # Get the command used to compare patches, from CLI override or config
+    # @return [String]
+    def difftool
+        @difftool || @settings[:difftool] || DEFAULTS[:difftool]
+    end
 
     # Get the path to LINUX_GIT from environment or override
     # @return [String, nil]

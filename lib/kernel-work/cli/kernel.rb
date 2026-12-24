@@ -32,7 +32,7 @@ module KernelWork
             # Help text for actions
             ACTION_HELP = {
                 :source_rebase => "Rebase KERNEL_SOURCE_DIR branch to the latest tip",
-                :meld_lastpatch => "Meld the last KERNEL_SOURCE_DIR patch with LINUX_GIT/0001-*.patch and amend it",
+                :meld_lastpatch => "Compare (default: meld) the last KERNEL_SOURCE_DIR patch with LINUX_GIT/0001-*.patch and amend it",
                 :extract_patch => "Pick a patch from the LINUX_GIT and commit it into KERNEL_SOURCE_DIR",
                 :fix_series => "Auto fix conflicts in series.conf during rebases",
                 :checkpatch => "Fast checkpatch pass on all pending patches",
@@ -121,6 +121,8 @@ module KernelWork
                     opts_parser.on("-F", "--filename <file.patch>", String, "Custom patch filename.") { |val| opts[:filename] = val }
                     opts_parser.on("-o", "--output <file.patch>", String, "Custom patch filename.") { |val| opts[:filename] = val }
                     opts_parser.on("-P", "--patch-path <patch/dir/>", "Custom patch dir. Default is patches.suse unless overriden by branch settings") { |val| opts[:patch_path] = val }
+                when :meld_lastpatch
+                    opts_parser.on("--difftool <cmd>", String, "Command used to compare patches when checkpatch fails. Default is config difftool (meld).") { |val| KernelWork.config.difftool = val }
                 when :push
                     opts_parser.on("-f", "--force", "Force push.") { |_val| opts[:force_push] = true }
                 when :checkpatch
@@ -131,17 +133,20 @@ module KernelWork
                 when :fix_ref
                     opts_parser.on("-r", "--ref <ref>", String, "Bug reference.") { |val| opts[:ref] = val }
                 when :scp
+                    opts_parser.on("--difftool <cmd>", String, "Command used to compare patches when checkpatch fails. Default is config difftool (meld).") { |val| KernelWork.config.difftool = val }
                     opts_parser.on("-s", "--series", "Fetch and expand the full patch series from lore.") { |_val| opts[:series] = true }
                     BuildOpts.add_options(opts_parser, opts, with_build: true, with_compiler: false)
                 when :backport_todo
                     CommitFilter.add_options(opts_parser, opts)
                     opts_parser.on("-R", "--upstream-ref <ref>", String, "Check patches up to <ref> in upstream kernel. Default is origin/master.") { |val| opts[:upstream_ref] = val }
                     opts_parser.on("-B", "--base-ref <ref>", String, "Check patches starting from <ref> in the kernel base. Default is local_branch().") { |val| opts[:base_ref] = val }
+                    opts_parser.on("--difftool <cmd>", String, "Command used to compare patches when checkpatch fails. Default is config difftool (meld).") { |val| KernelWork.config.difftool = val }
                     opts_parser.on("-A", "--apply", "Apply all patches using the scp command.") { |_val| opts[:backport_apply] = true }
                     opts_parser.on("-f", "--file <FILE>", String, "Save the list to a file (load it if --apply).") { |val| opts[:file] = val }
                     opts_parser.on("-i", "--include <sha>", String, "Force including this SHA in the TODO list.") { |val| opts[:backport_include] << KernelWork::Commit.new(val) }
                     opts_parser.on("-x", "--exclude <sha>", String, "Force excluding this SHA from the TODO list.") { |val| opts[:backport_exclude] << KernelWork::Commit.new(val) }
                 when :git_fixes
+                    opts_parser.on("--difftool <cmd>", String, "Command used to compare patches when checkpatch fails. Default is config difftool (meld).") { |val| KernelWork.config.difftool = val }
                     opts_parser.on("-s", "--subtree <subtree>", String, "Which subtree to check git-fixes from.") { |val| opts[:git_fixes_subtree] = val }
                     opts_parser.on("-l", "--list-only", "Only list pending patches.") { |_val| opts[:git_fixes_listonly] = true }
                     BuildOpts.add_options(opts_parser, opts, with_build: true, with_compiler: false)

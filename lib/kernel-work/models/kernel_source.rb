@@ -463,13 +463,13 @@ module KernelWork
             end
         end
 
-        # Meld the last patch with changes
+        # Compare the last patch with changes using the configured difftool (default: meld)
         # @param linux_git_path [String, nil] Optional path to linux git repository
         # @return [void]
         def meld_lastpatch(linux_git_path = nil)
             lg_path = linux_git_path || KernelWork.config.linux_git
             file = last_patch
-            runSystem("meld \"#{file}\" \"#{lg_path}\"/0001-*.patch")
+            runSystem("#{KernelWork.config.difftool} \"#{file}\" \"#{lg_path}\"/0001-*.patch")
             runSystem("git add \"#{file}\" && git amend --no-verify")
         end
 

@@ -208,6 +208,11 @@ You maintain **only one single physical copy of the repository files on disk**, 
   ```bash
   kernel -c /path/to/alternate-config.yml <command>
   ```
+* **Difftool (`difftool`):** Command used to compare patches when checkpatch fails (default: `meld`). It is invoked as `<difftool> <kernel-source patch> <linux-git 0001-*.patch>`. Use a terminal-based tool such as `tmeld` when working on a remote server:
+  ```yaml
+  difftool: tmeld
+  ```
+  Override it per invocation with `--difftool <cmd>` on `scp`, `git_fixes`, `backport_todo`, `meld_lastpatch` and `cve apply`.
 * **Build Options (`linux.build_opts`):** Configure default compilation options applied across commands such as `scp`, `git_fixes`, `cve apply`, `oldconfig`, and `build`:
   ```yaml
   linux:
@@ -285,9 +290,9 @@ Once a cherry-pick succeeds in `LINUX_GIT`, `kernel-work` automatically:
 2. Registers the patch file in `series.conf`.
 3. Commits the changes in your `KERNEL_SOURCE_DIR`.
 4. Formats the commit and runs the SUSE kernel's `checkpatch` script (`sequence-patch`).
-5. **If checkpatch fails:** The tool opens a `meld` GUI window comparing your newly created `patches.suse/` patch with the formatted git patch `0001-*.patch`.
-   * You can edit/meld the patch file inside `meld` to address checkpatch/formatting warnings.
-   * Save and close `meld`.
+5. **If checkpatch fails:** The tool opens the configured difftool (`meld` by default, see `difftool`) comparing your newly created `patches.suse/` patch with the formatted git patch `0001-*.patch`.
+   * You can edit/meld the patch file inside the difftool to address checkpatch/formatting warnings.
+   * Save and close the difftool.
    * The tool automatically re-adds the patch file, runs `git commit --amend`, and runs checkpatch again.
    * This loops dynamically until checkpatch passes or you accept the formatting.
 
@@ -481,7 +486,7 @@ The following commands operate specifically on the `KERNEL_SOURCE_DIR` checkout:
 * `kernel check_fixes` — Detects missing git-fixes for patches already committed in the SUSE branch.
 * `kernel fix_mainline` — Corrects the `Git-mainline` tag in the most recent commit.
 * `kernel fix_ref -r <ref>` — Updates or fixes the reference tag (e.g., `bsc#ID`) in the last commit.
-* `kernel meld_lastpatch` — Open `meld` to compare the last committed patch file with upstream `0001-*.patch` and amend it.
+* `kernel meld_lastpatch` — Open the configured difftool (default `meld`, override with `--difftool`) to compare the last committed patch file with upstream `0001-*.patch` and amend it.
 * `kernel extract_patch -c <SHA> [-r <ref>]` — Picks a patch from `LINUX_GIT` and commits it to `KERNEL_SOURCE_DIR`.
 
 ### Upstream Linux Specific Commands

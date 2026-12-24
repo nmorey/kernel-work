@@ -619,4 +619,53 @@ end
 
 puts "Test Case 8 (CommitResolver and CLI::Kernel series resolution and expansion) Passed"
 
+# Test Case 9: difftool config option and --difftool CLI override
+raise "difftool default should be meld" unless KernelWork::Config::DEFAULTS[:difftool] == "meld"
+
+orig_difftool_setting = KernelWork.config.settings[:difftool]
+begin
+  KernelWork.config.settings[:difftool] = nil
+  raise "difftool should fall back to meld" unless KernelWork.config.difftool == "meld"
+
+  KernelWork.config.settings[:difftool] = "tmeld"
+  raise "difftool should come from config" unless KernelWork.config.difftool == "tmeld"
+
+  [:scp, :git_fixes, :backport_todo, :meld_lastpatch].each do |action|
+    KernelWork.config.difftool = nil
+    d_parser = OptionParser.new
+    KernelWork::CLI::Kernel.set_opts(action, d_parser, { action: action })
+    d_parser.parse(["--difftool", "vimdiff"])
+    raise "--difftool should override config for #{action}" unless KernelWork.config.difftool == "vimdiff"
+  end
+
+  KernelWork.config.difftool = nil
+  cve_parser = OptionParser.new
+  KernelWork::CLI::CVE::CveAction.set_opts(:apply, cve_parser, { action: :apply, bz_list: [] })
+  cve_parser.parse(["--difftool", "kdiff3"])
+  raise "--difftool should override config for cve apply" unless KernelWork.config.difftool == "kdiff3"
+
+  # meld_lastpatch must invoke the configured difftool
+  TestHelper.with_test_repos do |env|
+    ks = env[:kernel_source]
+    cmds = []
+    ks.define_singleton_method(:last_patch) { "patches.suse/foo.patch" }
+    ks.define_singleton_method(:runSystem) { |cmd, **_kw| cmds << cmd; 0 }
+
+    KernelWork.config.difftool = nil
+    KernelWork.config.settings[:difftool] = "tmeld"
+    ks.meld_lastpatch(env[:linux_dir])
+    raise "difftool from config not used: #{cmds[0]}" unless cmds[0].start_with?("tmeld \"patches.suse/foo.patch\" ")
+
+    cmds.clear
+    KernelWork.config.difftool = "vimdiff -d"
+    ks.meld_lastpatch(env[:linux_dir])
+    raise "CLI difftool not used: #{cmds[0]}" unless cmds[0].start_with?("vimdiff -d \"patches.suse/foo.patch\" ")
+  end
+ensure
+  KernelWork.config.settings[:difftool] = orig_difftool_setting
+  KernelWork.config.difftool = nil
+end
+
+puts "Test Case 9 (difftool config option and --difftool override) Passed"
+
 puts "All CLI unit tests passed successfully!"

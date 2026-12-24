@@ -191,7 +191,7 @@ module KernelWork
             0
         end
 
-        # Run checkpatch and prompt user to meld fixes if necessary
+        # Run checkpatch and prompt user to fix them with the difftool if necessary
         # @param full_check [Boolean] Enable full checkpatch inspection
         # @return [void]
         def tune_last_patch(full_check: false)

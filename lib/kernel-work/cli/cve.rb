@@ -91,6 +91,7 @@ module KernelWork
                     when :apply
                         opts_parser.on("-S", "--skip-broken", "Automatically skip patches that do not apply.") { opts[:skip_broken] = true }
                         opts_parser.on("-y", "--yes", "Apply fixes automatically without confirmation.") { opts[:yn_default] = :yes }
+                        opts_parser.on("--difftool <cmd>", String, "Command used to compare patches when checkpatch fails. Default is config difftool (meld).") { |val| KernelWork.config.difftool = val }
                         BuildOpts.add_options(opts_parser, opts, with_build: true)
                     when :push
                         opts_parser.on("-f", "--force", "Force push.") { opts[:force_push] = true }
